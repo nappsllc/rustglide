@@ -1296,10 +1296,14 @@ pub fn set_title(hwnd: HWND, title: &str) {
     }
 }
 
-/// Bring a `run_window` window to the front, restoring it if minimised
-/// (best effort: Windows may only flash its taskbar button).
+/// Bring a `run_window` window to the front, showing it if hidden and
+/// restoring it if minimised (best effort: Windows may only flash its
+/// taskbar button).
 pub fn raise(hwnd: HWND) {
     unsafe {
+        if !IsWindowVisible(hwnd).as_bool() {
+            let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
+        }
         if IsIconic(hwnd).as_bool() {
             let _ = ShowWindow(hwnd, SW_RESTORE);
         }
@@ -1396,7 +1400,8 @@ unsafe fn window_loop(spec: &WindowSpec, drv: &mut dyn Driver) -> anyhow::Result
             sync_frame(hwnd, &st, &*st.drv);
             let _ = SetTimer(Some(hwnd), 1, tick_ms(hwnd) as u32, None);
             // Tests never steal the user's focus.
-            if cfg!(test) {
+            if spec.hidden {
+            } else if cfg!(test) {
                 let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             } else {
                 let _ = ShowWindow(hwnd, SW_SHOWNORMAL);

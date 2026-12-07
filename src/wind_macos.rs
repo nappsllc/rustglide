@@ -842,8 +842,10 @@ mod window {
                 // Themed before it is first shown.
                 frame = driver.frame_colors();
                 apply_frame(win, frame, under);
-                let _: () = msg1(app, objc_sel(c"activateIgnoringOtherApps:"), 1i64);
-                let _: () = msg1(win, objc_sel(c"makeKeyAndOrderFront:"), core::ptr::null_mut::<c_void>());
+                if !spec.hidden {
+                    let _: () = msg1(app, objc_sel(c"activateIgnoringOtherApps:"), 1i64);
+                    let _: () = msg1(win, objc_sel(c"makeKeyAndOrderFront:"), core::ptr::null_mut::<c_void>());
+                }
             }
             let mut key = false;
             let mut pressed = false;

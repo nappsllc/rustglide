@@ -49,20 +49,32 @@ mod uisize;
 mod uitext;
 mod wind;
 mod gui;
+mod tray;
+#[cfg(windows)]
+mod tray_win;
+#[cfg(target_os = "macos")]
+mod tray_mac;
 
 #[cfg(any(windows, target_os = "macos"))]
 fn main() {
     #[cfg(windows)]
     plat_win::dpi_aware();
+    // Already running (maybe hidden in the tray): show that one instead.
+    if !tray::first_instance() {
+        std::process::exit(0);
+    }
+    let hidden = std::env::args().any(|a| a == "--hidden");
     let cfg = config::Config::load();
     #[cfg(target_os = "macos")]
     if !plat_mac::trusted(false) {
         plat_mac::trusted(true);
     }
     let rt = app::Runtime::start(cfg);
-    if let Err(e) = gui::run(rt.clone()) {
+    tray::start();
+    if let Err(e) = gui::run(rt.clone(), hidden) {
         eprintln!("smoothkvm: {e:#}");
     }
+    tray::stop();
     // Leaving: never strand the pointer on another computer.
     rt.engine.lock().unwrap().go_home(None);
     std::process::exit(0);

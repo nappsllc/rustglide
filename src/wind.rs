@@ -128,6 +128,8 @@ pub struct WindowSpec {
     pub min: (u32, u32),
     /// Which title-bar buttons the OS frame shows.
     pub controls: Controls,
+    /// Create the window without showing it (shown later from the tray).
+    pub hidden: bool,
 }
 
 /// The title-bar buttons of a `run_window` window. The title bar itself is

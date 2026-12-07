@@ -100,12 +100,14 @@ struct Window {
     toast: Option<(String, Instant)>,
     autostart: bool,
     quit: bool,
+    /// Started hidden (at login): only the tray icon shows.
+    start_hidden: bool,
     /// The canvas transform of the last frame: (scale, origin x, origin y)
     /// mapping layout units to logical px.
     canvas_map: Option<(f32, f32, f32, Rect)>,
 }
 
-pub fn run(rt: Arc<Runtime>) -> anyhow::Result<()> {
+pub fn run(rt: Arc<Runtime>, hidden: bool) -> anyhow::Result<()> {
     let cfg = rt.cfg.lock().unwrap().clone();
     let mut w = Window {
         th: crate::theme::resolve(&cfg.theme),
@@ -125,9 +127,10 @@ pub fn run(rt: Arc<Runtime>) -> anyhow::Result<()> {
         toast: None,
         autostart: autostart_enabled(),
         quit: false,
+        start_hidden: hidden,
         canvas_map: None,
     };
-    let spec = WindowSpec { title: "SmoothKVM".into(), w: W, h: H, resizable: false, min: (W, H), controls: Controls::MinClose };
+    let spec = WindowSpec { title: "SmoothKVM".into(), w: W, h: H, resizable: false, min: (W, H), controls: Controls::MinClose, hidden };
     wind::run_window(spec, &mut w)
 }
 
@@ -149,15 +152,48 @@ fn set_autostart(_on: bool) -> bool {
     return false;
 }
 
-fn minimize(h: Hwnd) {
+/// Close hides the window: SmoothKVM keeps running from the tray. On
+/// macOS the Dock icon goes with it (accessory policy while hidden).
+fn hide_window(h: Hwnd) {
     #[cfg(windows)]
     unsafe {
-        use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_MINIMIZE};
-        let _ = ShowWindow(h, SW_MINIMIZE);
+        use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, ShowWindow};
+        let _ = ShowWindow(h, SW_HIDE);
     }
     #[cfg(target_os = "macos")]
     unsafe {
-        let _: () = wind::msg1(h.0 as *mut core::ffi::c_void, wind::objc_sel(c"miniaturize:"), core::ptr::null_mut::<core::ffi::c_void>());
+        use core::ffi::c_void;
+        let _: () = wind::msg1(h.0 as *mut c_void, wind::objc_sel(c"orderOut:"), core::ptr::null_mut::<c_void>());
+        set_dock(false);
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let _ = h;
+}
+
+fn show_window(h: Hwnd) {
+    #[cfg(windows)]
+    wind::raise(h);
+    #[cfg(target_os = "macos")]
+    unsafe {
+        use core::ffi::c_void;
+        set_dock(true);
+        let win = h.0 as *mut c_void;
+        let _: () = wind::msg1(win, wind::objc_sel(c"deminiaturize:"), core::ptr::null_mut::<c_void>());
+        let app: *mut c_void = wind::msg0(wind::objc_cls(c"NSApplication"), wind::objc_sel(c"sharedApplication"));
+        let _: () = wind::msg1(app, wind::objc_sel(c"activateIgnoringOtherApps:"), 1i8);
+        let _: () = wind::msg1(win, wind::objc_sel(c"makeKeyAndOrderFront:"), core::ptr::null_mut::<c_void>());
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let _ = h;
+}
+
+/// Regular (Dock icon) while the window shows, accessory (menu bar only) while hidden.
+#[cfg(target_os = "macos")]
+unsafe fn set_dock(on: bool) {
+    use core::ffi::c_void;
+    unsafe {
+        let app: *mut c_void = wind::msg0(wind::objc_cls(c"NSApplication"), wind::objc_sel(c"sharedApplication"));
+        let _: bool = wind::msg1(app, wind::objc_sel(c"setActivationPolicy:"), if on { 0i64 } else { 1i64 });
     }
 }
 
@@ -799,6 +835,10 @@ impl Driver for Window {
 
     fn on_create(&mut self, hwnd: Hwnd) {
         self.hwnd = hwnd;
+        #[cfg(target_os = "macos")]
+        if self.start_hidden {
+            unsafe { set_dock(false) };
+        }
     }
 
     fn on_event(&mut self, ev: Ev) -> bool {
@@ -816,11 +856,26 @@ impl Driver for Window {
                 if self.quit {
                     return false;
                 }
-                minimize(self.hwnd);
+                hide_window(self.hwnd);
             }
             Ev::Timer => {
                 wind::follow_scale(self.hwnd, &mut self.sized_for, W, H);
                 let mut changed = false;
+                for a in crate::tray::take() {
+                    match a {
+                        crate::tray::Action::Open => show_window(self.hwnd),
+                        crate::tray::Action::Home => self.rt.engine.lock().unwrap().go_home(None),
+                        crate::tray::Action::Quit => {
+                            self.quit = true;
+                            wind::close(self.hwnd);
+                            return false;
+                        }
+                    }
+                }
+                let (text, ok) = link_state(&self.rt);
+                let me = self.rt.me();
+                let peers = self.rt.shared().machines.iter().any(|m| m.online && m.id != me);
+                crate::tray::set_state(&text, ok && peers);
                 let g = self.rt.generation.load(Ordering::Relaxed);
                 if g != self.seen_gen {
                     self.seen_gen = g;
@@ -928,6 +983,7 @@ mod preview {
             toast: None,
             autostart: true,
             quit: false,
+            start_hidden: false,
             canvas_map: None,
         };
         w.render();
