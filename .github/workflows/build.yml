@@ -20,9 +20,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo build --release --locked
+      - name: Build installer (NSIS)
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /DPRODUCT_VERSION=$v packaging\windows\installer.nsi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem dist, target\release\smoothkvm.exe | Format-Table Name, Length
       - uses: actions/upload-artifact@v4
         with:
-          name: SmoothKVM-windows-x64
+          name: SmoothKVM-windows-setup
+          path: dist/SmoothKVM-*-setup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmoothKVM-windows-x64-portable
           path: target/release/smoothkvm.exe
 
   macos:
@@ -40,12 +53,14 @@ jobs:
           set -e
           V=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           APP=dist/SmoothKVM.app
-          mkdir -p "$APP/Contents/MacOS"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp packaging/icons/smoothkvm.icns "$APP/Contents/Resources/"
           lipo -create -output "$APP/Contents/MacOS/smoothkvm" \
             target/aarch64-apple-darwin/release/smoothkvm target/x86_64-apple-darwin/release/smoothkvm
           sed "s/VERSION/$V/g" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
           codesign --force --deep --sign - "$APP"
           cd dist && ditto -c -k --keepParent SmoothKVM.app SmoothKVM-macos.zip
+          ls -l SmoothKVM-macos.zip
       - uses: actions/upload-artifact@v4
         with:
           name: SmoothKVM-macos

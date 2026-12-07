@@ -87,18 +87,23 @@ pub fn set_state(text: &str, connected: bool) {
 const INSTANCE_PORT: u16 = 24852;
 
 /// Claim the single-instance socket. `false`: another SmoothKVM runs here;
-/// it was asked to show its window.
+/// it was asked to show its window (or, with `--quit`, to quit: the
+/// installer does that before replacing the exe).
 pub fn first_instance() -> bool {
+    let quit = std::env::args().any(|a| a == "--quit");
     use std::net::{Ipv4Addr, UdpSocket};
     match UdpSocket::bind((Ipv4Addr::LOCALHOST, INSTANCE_PORT)) {
+        Ok(_) if quit => false, // nothing to quit
         Ok(sock) => {
             std::thread::Builder::new()
                 .name("instance".into())
                 .spawn(move || {
                     let mut b = [0u8; 16];
                     while let Ok((n, _)) = sock.recv_from(&mut b) {
-                        if &b[..n] == b"smoothkvm:open" {
-                            push(Action::Open);
+                        match &b[..n] {
+                            b"smoothkvm:open" => push(Action::Open),
+                            b"smoothkvm:quit" => push(Action::Quit),
+                            _ => {}
                         }
                     }
                 })
@@ -107,7 +112,8 @@ pub fn first_instance() -> bool {
         }
         Err(_) => {
             let Ok(s) = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)) else { return true };
-            let _ = s.send_to(b"smoothkvm:open", (Ipv4Addr::LOCALHOST, INSTANCE_PORT));
+            let msg: &[u8] = if quit { b"smoothkvm:quit" } else { b"smoothkvm:open" };
+            let _ = s.send_to(msg, (Ipv4Addr::LOCALHOST, INSTANCE_PORT));
             false
         }
     }

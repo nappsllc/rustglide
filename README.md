@@ -28,6 +28,20 @@ computer's screen, over an Ethernet cable or Wi-Fi.
 
 The window uses the same UI kit as [Rustshot](https://github.com/nappsllc/rustshot).
 
+## Install
+
+- **Windows:** run `SmoothKVM-<version>-setup.exe`. It installs for the current
+  user only (no administrator rights needed, so it works on locked-down work
+  laptops) into `%LOCALAPPDATA%\Programs\SmoothKVM`, can start at sign-in, and
+  uninstalls from Settings → Apps. `smoothkvm.exe` alone also runs portably.
+- **macOS:** unzip `SmoothKVM-macos.zip` and move `SmoothKVM.app` to
+  Applications.
+
+SmoothKVM keeps running in the tray (notification area on Windows, menu bar
+on macOS) when its window is closed: click the icon to open it, or use its
+menu to bring the pointer home or quit. Starting it again opens the running
+one.
+
 ## Set up
 
 1. Start SmoothKVM on the computer that can accept incoming connections and
@@ -38,7 +52,10 @@ The window uses the same UI kit as [Rustshot](https://github.com/nappsllc/rustsh
    pairing key and click **Apply**. Leave **Hub address** empty to find the hub
    on the network, or type its address (several, comma separated: the cable
    one and the Wi-Fi one; the fastest wins).
-4. In **Layout**, drag the displays to match your desk.
+4. In **Layout**, drag each computer to the side of another where it sits on
+   your desk: left, right, above or below. A computer's displays move
+   together; hold **Alt** (Option) to move one display alone. A dropped
+   computer always ends up touching another, so the pointer can cross.
 5. In **Computers**, make the computer your mouse and keyboard are plugged
    into the **main** one.
 
@@ -61,7 +78,11 @@ elevated on a computer where you need to control elevated windows.
 
 ```
 cargo build --release
+makensis /DPRODUCT_VERSION=0.1.0 packaging\windows\installer.nsi   # Windows installer → dist\
 ```
+
+CI (`.github/workflows/build.yml`) builds the Windows installer and exe and a
+universal macOS app on every push.
 
 `cargo test` runs the protocol, crypto, layout, engine and network tests on
 any OS, and renders the window's sections to `target/preview/*.png`.
