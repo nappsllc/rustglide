@@ -800,7 +800,7 @@ fn input_section(ui: &mut Ui, s: &mut Paint, tok: &Tok) {
     row(ui, tok, "Swap Ctrl and Cmd", Some(mac_help), ROW_H, |ui| {
         ui.switch("swap", &mut sh.swap_ctrl_cmd, tok);
     });
-    row(ui, tok, "Share clipboard", Some("Copied text follows the pointer to the next computer."), ROW_H, |ui| {
+    row(ui, tok, "Share clipboard", Some("Copied text, images and files follow the pointer."), ROW_H, |ui| {
         ui.switch("clipboard", &mut sh.share_clipboard, tok);
     });
     let mut corner = match sh.corner_px {
