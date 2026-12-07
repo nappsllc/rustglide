@@ -6,6 +6,7 @@ mod i18n;
 
 // Platform-neutral core (tested everywhere).
 mod app;
+mod clipdata;
 mod config;
 mod crypto;
 mod engine;

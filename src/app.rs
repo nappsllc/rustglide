@@ -333,57 +333,137 @@ impl Runtime {
     }
 }
 
-fn hash(s: &str) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    s.hash(&mut h);
-    h.finish()
-}
+/// Clipboard blobs are sent at most this fast, so a big image or file
+/// never crowds out the pointer and keys on a slow (Wi-Fi) link.
+const CLIP_RATE: usize = 12 << 20;
 
 fn clip_worker(rx: mpsc::Receiver<ClipJob>, out: Outlet, _me: MachineId) {
-    // What each machine was last given (no resending a big text on every crossing).
+    use crate::clipdata::{self, Assembler, Got};
+    use std::sync::atomic::AtomicBool;
+    // The clipboard (by key) each machine is known to have: each one is
+    // sent once, not on every crossing.
     let mut given: HashMap<MachineId, u64> = HashMap::new();
+    // The transfer running to each machine (a newer one cancels it).
+    let mut sending: HashMap<MachineId, Arc<AtomicBool>> = HashMap::new();
+    let mut asm = Assembler::default();
+    let mut next_id: u32 = crate::crypto::random::<4>().iter().fold(0u32, |a, &b| a << 8 | b as u32);
+    let mut send = |to: MachineId, blob: Blob, sending: &mut HashMap<MachineId, Arc<AtomicBool>>| {
+        let cancel = Arc::new(AtomicBool::new(false));
+        if let Some(old) = sending.insert(to, cancel.clone()) {
+            old.store(true, Ordering::SeqCst);
+        }
+        next_id = next_id.wrapping_add(1);
+        let id = next_id;
+        let out = out.clone();
+        std::thread::Builder::new()
+            .name("skvm-clip-tx".into())
+            .spawn(move || {
+                let blob = match blob {
+                    Blob::Ready(b) => b,
+                    Blob::Pack(c) => match clipdata::pack(&c) {
+                        Some(b) => b,
+                        None => return,
+                    },
+                };
+                let pause = Duration::from_secs_f64(clipdata::CHUNK as f64 / CLIP_RATE as f64);
+                for (seq, total, data) in clipdata::chunks(&blob) {
+                    if cancel.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    out(to, &Msg::Clip { id, seq, total, data: data.to_vec() }, false);
+                    if seq + 1 < total {
+                        std::thread::sleep(pause);
+                    }
+                }
+            })
+            .ok();
+    };
     while let Ok(j) = rx.recv() {
         match j {
-            ClipJob::PushTo(to) => {
-                if let Some(t) = clip_get()
-                    && given.get(&to) != Some(&hash(&t))
-                {
-                    given.insert(to, hash(&t));
-                    out(to, &Msg::Clipboard(t), false);
+            // Crossing to `to`, or `to` asking: our clipboard, unless it has it.
+            ClipJob::PushTo(to) | ClipJob::Answer(to) => {
+                if let Some(c) = clip_get() {
+                    let k = clipdata::key(&c);
+                    if given.get(&to) != Some(&k) {
+                        given.insert(to, k);
+                        send(to, Blob::Pack(c), &mut sending);
+                    }
                 }
             }
             ClipJob::Pull(from) => out(from, &Msg::ClipboardReq, false),
-            ClipJob::Answer(to) => {
-                if let Some(t) = clip_get() {
-                    out(to, &Msg::Clipboard(t), false);
+            ClipJob::Part { from, id, seq, total, data, then } => {
+                let Some(blob) = asm.add(from, id, seq, total, &data) else { continue };
+                let Some(got) = clipdata::unpack(&blob) else { continue };
+                let set = match got {
+                    Got::Text(t) => clip_get() == Some(clipdata::Clip::Text(t.clone())) || clip_set_text(&t),
+                    Got::Image(png) => clip_set_png(&png),
+                    Got::Files(files) => match clipdata::materialize(&files, &clip_dir()) {
+                        Ok(top) => clip_set_files(&top),
+                        Err(_) => false,
+                    },
+                };
+                if !set {
+                    continue;
                 }
-            }
-            ClipJob::Set(t, then) => {
-                if !t.is_empty() && clip_get().as_deref() != Some(t.as_str()) {
-                    clip_set(&t);
+                // What we hold now came from `from`: never echo it back.
+                let k = clip_get().map(|c| clipdata::key(&c));
+                if let Some(k) = k {
+                    given.insert(from, k);
                 }
-                if let Some(to) = then
-                    && given.get(&to) != Some(&hash(&t))
-                {
-                    given.insert(to, hash(&t));
-                    out(to, &Msg::Clipboard(t), false);
+                if let Some(to) = then {
+                    if let Some(k) = k {
+                        given.insert(to, k);
+                    }
+                    send(to, Blob::Ready(blob), &mut sending);
                 }
             }
         }
     }
 }
 
-fn clip_get() -> Option<String> {
+enum Blob {
+    Ready(Vec<u8>),
+    /// Packed on the sending thread (reading files can take a while).
+    Pack(crate::clipdata::Clip),
+}
+
+/// Where received files are put (pasting copies them from there).
+fn clip_dir() -> std::path::PathBuf {
+    #[cfg(windows)]
+    let base = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from);
+    #[cfg(target_os = "macos")]
+    let base = std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join("Library").join("Caches"));
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let base: Option<std::path::PathBuf> = None;
+    base.unwrap_or_else(std::env::temp_dir).join("SmoothKVM").join("Clipboard")
+}
+
+fn clip_get() -> Option<crate::clipdata::Clip> {
     #[cfg(any(windows, target_os = "macos"))]
-    return crate::clip::clipboard_text().filter(|t| !t.is_empty() && t.len() < (2 << 20));
+    return crate::clip::get();
     #[cfg(not(any(windows, target_os = "macos")))]
     return None;
 }
 
-fn clip_set(_t: &str) {
+fn clip_set_text(_t: &str) -> bool {
     #[cfg(any(windows, target_os = "macos"))]
-    let _ = crate::clip::copy_text_to_clipboard(_t);
+    return crate::clip::copy_text_to_clipboard(_t).is_ok();
+    #[cfg(not(any(windows, target_os = "macos")))]
+    return false;
+}
+
+fn clip_set_png(_png: &[u8]) -> bool {
+    #[cfg(any(windows, target_os = "macos"))]
+    return crate::clip::set_png(_png).is_ok();
+    #[cfg(not(any(windows, target_os = "macos")))]
+    return false;
+}
+
+fn clip_set_files(_paths: &[std::path::PathBuf]) -> bool {
+    #[cfg(any(windows, target_os = "macos"))]
+    return crate::clip::set_files(_paths).is_ok();
+    #[cfg(not(any(windows, target_os = "macos")))]
+    return false;
 }
 
 /// Input replay is latency-bound: run its thread ahead of ordinary work.

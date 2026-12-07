@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-pub const VERSION: u16 = 1;
+pub const VERSION: u16 = 2;
 /// Default TCP + UDP port of the hub.
 pub const PORT: u16 = 24850;
 /// LAN discovery (UDP broadcast) port.
@@ -183,8 +183,10 @@ pub enum Msg {
     Wheel { dx: i32, dy: i32 },
     /// USB HID usage (page 7) of a key.
     Key { usage: u16, down: bool },
-    Clipboard(String),
-    /// Ask the machine for its clipboard text (answered with `Clipboard`).
+    /// One chunk of a clipboard blob (`clipdata`): transfer `id`, chunk
+    /// `seq` of `total`.
+    Clip { id: u32, seq: u32, total: u32, data: Vec<u8> },
+    /// Ask the machine for its clipboard (answered with `Clip` chunks).
     ClipboardReq,
     /// Keeps the radios of a Wi-Fi link awake while a computer is being
     /// driven (power saving would otherwise delay the next move).
@@ -223,6 +225,10 @@ impl W {
     }
     pub fn bool(&mut self, v: bool) {
         self.u8(v as u8);
+    }
+    pub fn bytes(&mut self, b: &[u8]) {
+        self.u32(b.len() as u32);
+        self.0.extend_from_slice(b);
     }
     pub fn str(&mut self, s: &str) {
         let b = s.as_bytes();
@@ -273,6 +279,10 @@ impl<'a> R<'a> {
     }
     pub fn bool(&mut self) -> Result<bool, Short> {
         Ok(self.u8()? != 0)
+    }
+    pub fn bytes(&mut self) -> Result<Vec<u8>, Short> {
+        let n = self.u32()? as usize;
+        Ok(self.take(n)?.to_vec())
     }
     pub fn str(&mut self) -> Result<String, Short> {
         let n = self.u32()? as usize;
@@ -437,9 +447,12 @@ pub fn encode_into(w: &mut W, env: Env, m: &Msg) {
             w.u16(*usage);
             w.bool(*down);
         }
-        Msg::Clipboard(s) => {
+        Msg::Clip { id, seq, total, data } => {
             w.u8(13);
-            w.str(s);
+            w.u32(*id);
+            w.u32(*seq);
+            w.u32(*total);
+            w.bytes(data);
         }
         Msg::ClipboardReq => w.u8(14),
         Msg::Nop => w.u8(15),
@@ -462,7 +475,7 @@ pub fn decode(b: &[u8]) -> Result<(Env, Msg), Short> {
         10 => Msg::Button { button: Button::from_code(r.u8()?).ok_or(Short)?, down: r.bool()? },
         11 => Msg::Wheel { dx: r.i32()?, dy: r.i32()? },
         12 => Msg::Key { usage: r.u16()?, down: r.bool()? },
-        13 => Msg::Clipboard(r.str()?),
+        13 => Msg::Clip { id: r.u32()?, seq: r.u32()?, total: r.u32()?, data: r.bytes()? },
         14 => Msg::ClipboardReq,
         15 => Msg::Nop,
         _ => return Err(Short),
@@ -506,7 +519,7 @@ mod tests {
         rt(Msg::Button { button: Button::Forward, down: true });
         rt(Msg::Wheel { dx: 0, dy: -120 });
         rt(Msg::Key { usage: 0x04, down: false });
-        rt(Msg::Clipboard("héllo".into()));
+        rt(Msg::Clip { id: 3, seq: 1, total: 2, data: vec![1, 2, 3] });
         rt(Msg::Leave);
         rt(Msg::ClipboardReq);
         rt(Msg::Nop);

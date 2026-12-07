@@ -43,8 +43,9 @@ pub enum ClipJob {
     PushTo(MachineId),
     /// Ask this machine for its clipboard text.
     Pull(MachineId),
-    /// Put this text on our clipboard (and forward it to `then`).
-    Set(String, Option<MachineId>),
+    /// A chunk of a clipboard from `from`: once whole, put it on our
+    /// clipboard (and forward it to `then`).
+    Part { from: MachineId, id: u32, seq: u32, total: u32, data: Vec<u8>, then: Option<MachineId> },
     /// Answer a request from this machine.
     Answer(MachineId),
 }
@@ -486,13 +487,13 @@ impl Engine {
                     self.release_controlled();
                 }
             }
-            Msg::Clipboard(text) => {
+            Msg::Clip { id, seq, total, data } => {
                 // Main forwards what it pulls to where the pointer is now.
                 let then = match self.mode {
                     Mode::Remote { machine, .. } if machine != from => Some(machine),
                     _ => None,
                 };
-                (self.clip)(ClipJob::Set(text, then));
+                (self.clip)(ClipJob::Part { from, id, seq, total, data: data.clone(), then });
             }
             Msg::ClipboardReq => (self.clip)(ClipJob::Answer(from)),
             _ => {}
