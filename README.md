@@ -1,4 +1,4 @@
-# SmoothKVM
+# Rustglide
 
 One keyboard and mouse for every Windows and Mac computer on your desk.
 Move the pointer off the edge of one screen and it carries on onto the next
@@ -27,8 +27,8 @@ computer's screen, over an Ethernet cable or Wi-Fi.
   Copy on one computer, paste on the one the pointer moved to. Big
   clipboards stream in the background at full link speed, backing off
   as soon as the link starts to queue, so the pointer stays smooth;
-  received files are kept under `%LOCALAPPDATA%\SmoothKVM\Clipboard`
-  (`~/Library/Caches/SmoothKVM/Clipboard` on a Mac), the last few only.
+  received files are kept under `%LOCALAPPDATA%\Rustglide\Clipboard`
+  (`~/Library/Caches/Rustglide/Clipboard` on a Mac), the last few only.
 - Ctrl ↔ Cmd mapping between Windows and Mac, per-computer pointer speed,
   keep-clear screen corners.
 
@@ -36,21 +36,21 @@ The window uses the same UI kit as [Rustshot](https://github.com/nappsllc/rustsh
 
 ## Install
 
-- **Windows:** run `SmoothKVM-<version>-setup.exe`. It installs for the current
+- **Windows:** run `Rustglide-<version>-setup.exe`. It installs for the current
   user only (no administrator rights needed, so it works on locked-down work
-  laptops) into `%LOCALAPPDATA%\Programs\SmoothKVM`, can start at sign-in, and
-  uninstalls from Settings → Apps. `smoothkvm.exe` alone also runs portably.
-- **macOS:** unzip `SmoothKVM-macos.zip` and move `SmoothKVM.app` to
+  laptops) into `%LOCALAPPDATA%\Programs\Rustglide`, can start at sign-in, and
+  uninstalls from Settings → Apps. `rustglide.exe` alone also runs portably.
+- **macOS:** unzip `Rustglide-macos.zip` and move `Rustglide.app` to
   Applications.
 
-SmoothKVM keeps running in the tray (notification area on Windows, menu bar
+Rustglide keeps running in the tray (notification area on Windows, menu bar
 on macOS) when its window is closed: click the icon to open it, or use its
 menu to bring the pointer home or quit. Starting it again opens the running
 one.
 
 ## Set up
 
-1. Start SmoothKVM on the computer that can accept incoming connections and
+1. Start Rustglide on the computer that can accept incoming connections and
    set **Connection → Role** to **Hub**. Allow it through the firewall when
    asked (TCP and UDP port 24850; LAN discovery uses UDP 24851).
 2. Copy its **Pairing key** (Copy button).
@@ -70,14 +70,14 @@ Hotkeys on the main computer: **Ctrl+Alt+Home** brings the pointer home,
 
 ### macOS
 
-SmoothKVM needs **Accessibility** (System Settings → Privacy & Security →
+Rustglide needs **Accessibility** (System Settings → Privacy & Security →
 Accessibility) to read and send mouse and keyboard input. The CI build is
 ad-hoc signed: the first time, right-click the app and choose **Open**.
 
 ### Windows
 
 Windows does not let any app send input to a window running as
-administrator unless the app also runs as administrator; run SmoothKVM
+administrator unless the app also runs as administrator; run Rustglide
 elevated on a computer where you need to control elevated windows.
 
 ## Build
@@ -95,4 +95,5 @@ any OS, and renders the window's sections to `target/preview/*.png`.
 
 ## License
 
-Apache-2.0. See NOTICE.
+Licensed under the [Apache License, Version 2.0](LICENSE). See [NOTICE](NOTICE)
+for credits (Rustshot's window kit, the Inter font, Lucide icons).

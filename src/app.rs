@@ -100,13 +100,13 @@ impl Runtime {
         // Clipboard worker.
         {
             let out = out.clone();
-            std::thread::Builder::new().name("skvm-clip".into()).spawn(move || clip_worker(clip_rx, out, me)).ok();
+            std::thread::Builder::new().name("rglide-clip".into()).spawn(move || clip_worker(clip_rx, out, me)).ok();
         }
         // Events.
         {
             let rt = rt.clone();
             std::thread::Builder::new()
-                .name("skvm-events".into())
+                .name("rglide-events".into())
                 .spawn(move || {
                     boost_thread();
                     while let Ok(e) = rx.recv() {
@@ -119,7 +119,7 @@ impl Runtime {
         {
             let rt = rt.clone();
             std::thread::Builder::new()
-                .name("skvm-displays".into())
+                .name("rglide-displays".into())
                 .spawn(move || {
                     loop {
                         std::thread::sleep(Duration::from_secs(2));
@@ -141,7 +141,7 @@ impl Runtime {
         {
             let rt = rt.clone();
             std::thread::Builder::new()
-                .name("skvm-warm".into())
+                .name("rglide-warm".into())
                 .spawn(move || {
                     loop {
                         std::thread::sleep(Duration::from_millis(40));
@@ -356,7 +356,7 @@ fn clip_worker(rx: mpsc::Receiver<ClipJob>, out: Outlet, _me: MachineId) {
         acks.insert(to, (id, atx));
         let out = out.clone();
         std::thread::Builder::new()
-            .name("skvm-clip-tx".into())
+            .name("rglide-clip-tx".into())
             .spawn(move || {
                 let blob = match blob {
                     Blob::Ready(b) => b,
@@ -452,7 +452,7 @@ fn clip_dir() -> std::path::PathBuf {
     let base = std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join("Library").join("Caches"));
     #[cfg(not(any(windows, target_os = "macos")))]
     let base: Option<std::path::PathBuf> = None;
-    base.unwrap_or_else(std::env::temp_dir).join("SmoothKVM").join("Clipboard")
+    base.unwrap_or_else(std::env::temp_dir).join("Rustglide").join("Clipboard")
 }
 
 fn clip_get() -> Option<crate::clipdata::Clip> {

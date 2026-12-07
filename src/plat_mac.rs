@@ -81,7 +81,7 @@ unsafe extern "C" {
     static kCFTypeDictionaryValueCallBacks: u8;
 }
 
-const MAGIC: i64 = 0x534B_564D;
+const MAGIC: i64 = 0x5247_4C44;
 // Event types.
 const LEFT_DOWN: u32 = 1;
 const LEFT_UP: u32 = 2;
@@ -180,7 +180,7 @@ pub fn open_accessibility_settings() {
 pub fn start_capture(e: Arc<Mutex<Engine>>) {
     let _ = ENGINE.set(e);
     std::thread::Builder::new()
-        .name("skvm-tap".into())
+        .name("rglide-tap".into())
         .spawn(|| unsafe {
             let mask: u64 = [LEFT_DOWN, LEFT_UP, RIGHT_DOWN, RIGHT_UP, MOVED, LEFT_DRAGGED, RIGHT_DRAGGED, KEY_DOWN, KEY_UP, FLAGS_CHANGED, SCROLL, OTHER_DOWN, OTHER_UP, OTHER_DRAGGED]
                 .iter()
@@ -497,7 +497,7 @@ impl Platform for Mac {
 
 /// Start at login: a LaunchAgent plist in ~/Library/LaunchAgents.
 fn agent_path() -> Option<std::path::PathBuf> {
-    Some(std::path::PathBuf::from(std::env::var_os("HOME")?).join("Library/LaunchAgents/app.smoothkvm.plist"))
+    Some(std::path::PathBuf::from(std::env::var_os("HOME")?).join("Library/LaunchAgents/app.rustglide.plist"))
 }
 
 pub fn set_autostart(on: bool) -> bool {
@@ -508,7 +508,7 @@ pub fn set_autostart(on: bool) -> bool {
     }
     let Ok(exe) = std::env::current_exe() else { return false };
     let plist = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n<key>Label</key><string>app.smoothkvm</string>\n<key>ProgramArguments</key><array><string>{}</string><string>--hidden</string></array>\n<key>RunAtLoad</key><true/>\n</dict></plist>\n",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n<key>Label</key><string>app.rustglide</string>\n<key>ProgramArguments</key><array><string>{}</string><string>--hidden</string></array>\n<key>RunAtLoad</key><true/>\n</dict></plist>\n",
         exe.display()
     );
     let _ = std::fs::create_dir_all(p.parent().unwrap());

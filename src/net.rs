@@ -165,7 +165,7 @@ fn tune(s: &TcpStream) {
 fn new_link(stream: &TcpStream, sess_tx: Sealer) -> std::io::Result<Arc<Link>> {
     let (tx, rx) = mpsc::channel();
     let w = stream.try_clone()?;
-    thread::Builder::new().name("skvm-tx".into()).spawn(move || writer(w, sess_tx, rx))?;
+    thread::Builder::new().name("rglide-tx".into()).spawn(move || writer(w, sess_tx, rx))?;
     Ok(Arc::new(Link { tcp: tx, udp: Mutex::new(None), udp_ok: AtomicBool::new(false), stream: stream.try_clone()? }))
 }
 
@@ -220,7 +220,7 @@ impl Net {
             net.start_hub();
         } else {
             let n = net.clone();
-            thread::Builder::new().name("skvm-client".into()).spawn(move || n.client_loop()).ok();
+            thread::Builder::new().name("rglide-client".into()).spawn(move || n.client_loop()).ok();
         }
         net
     }
@@ -309,7 +309,7 @@ impl Net {
             let udp2 = udp.as_ref().and_then(|u| u.try_clone().ok());
             let sids = sids.clone();
             thread::Builder::new()
-                .name("skvm-accept".into())
+                .name("rglide-accept".into())
                 .spawn(move || {
                     for s in listener.incoming() {
                         if n.0.stop.load(Ordering::SeqCst) {
@@ -327,18 +327,18 @@ impl Net {
         // UDP receive loop.
         if let Some(u) = udp {
             let n = self.clone();
-            thread::Builder::new().name("skvm-udp".into()).spawn(move || n.hub_udp(u, sids)).ok();
+            thread::Builder::new().name("rglide-udp".into()).spawn(move || n.hub_udp(u, sids)).ok();
         }
         // LAN discovery responder.
         {
             let n = self.clone();
-            thread::Builder::new().name("skvm-disco".into()).spawn(move || n.discovery_responder()).ok();
+            thread::Builder::new().name("rglide-disco".into()).spawn(move || n.discovery_responder()).ok();
         }
         // Pings.
         {
             let n = self.clone();
             thread::Builder::new()
-                .name("skvm-ping".into())
+                .name("rglide-ping".into())
                 .spawn(move || {
                     while !n.0.stop.load(Ordering::SeqCst) {
                         thread::sleep(Duration::from_millis(1000));
@@ -475,9 +475,9 @@ impl Net {
         let mut buf = [0u8; 64];
         while !self.0.stop.load(Ordering::SeqCst) {
             let Ok((n, from)) = s.recv_from(&mut buf) else { continue };
-            if n == 13 && &buf[..5] == b"SKVM?" && buf[5..13] == tag {
+            if n == 13 && &buf[..5] == b"RGLD?" && buf[5..13] == tag {
                 let mut r = Vec::with_capacity(15);
-                r.extend_from_slice(b"SKVM!");
+                r.extend_from_slice(b"RGLD!");
                 r.extend_from_slice(&tag);
                 r.extend_from_slice(&self.0.cfg.port.to_le_bytes());
                 let _ = s.send_to(&r, from);
@@ -524,7 +524,7 @@ impl Net {
         let _ = s.set_broadcast(true);
         let tag = crypto::discovery_tag(&self.0.cfg.pairing);
         let mut probe = Vec::with_capacity(13);
-        probe.extend_from_slice(b"SKVM?");
+        probe.extend_from_slice(b"RGLD?");
         probe.extend_from_slice(&tag);
         let mut targets: Vec<Ipv4Addr> = vec![Ipv4Addr::BROADCAST];
         for (ip, mask) in crate::netif::ipv4s() {
@@ -542,7 +542,7 @@ impl Net {
         while let Some(left) = end.checked_duration_since(Instant::now()) {
             let _ = s.set_read_timeout(Some(left.max(Duration::from_millis(1))));
             match s.recv_from(&mut buf) {
-                Ok((15, from)) if &buf[..5] == b"SKVM!" && buf[5..13] == tag => {
+                Ok((15, from)) if &buf[..5] == b"RGLD!" && buf[5..13] == tag => {
                     let port = u16::from_le_bytes([buf[13], buf[14]]);
                     let a = SocketAddr::new(from.ip(), port);
                     if !found.contains(&a) {

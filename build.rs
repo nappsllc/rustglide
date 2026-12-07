@@ -1,5 +1,5 @@
 // Bakes the UI font (Inter subset) into static tables, and embeds the app
-// icon (resource ID 1) and version info into smoothkvm.exe. The icon is
+// icon (resource ID 1) and version info into rustglide.exe. The icon is
 // Windows MSVC targets only and never fails the build (a missing rc.exe
 // just means no icon). The font outlines are DEFLATE-compressed here with
 // the crate's own compressor and inflated on first use.
@@ -13,7 +13,7 @@ use std::{env, fs};
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/deflate.rs");
-    println!("cargo:rerun-if-changed=packaging/icons/smoothkvm.ico");
+    println!("cargo:rerun-if-changed=packaging/icons/rustglide.ico");
     println!("cargo:rerun-if-env-changed=RC");
     bake_font();
     // Check the *target*, not the host: cross-target checks run build.rs on the host.
@@ -23,7 +23,7 @@ fn main() {
         return;
     }
     if let Err(e) = embed() {
-        println!("cargo:warning=smoothkvm: not embedding icon/version info: {e}");
+        println!("cargo:warning=rustglide: not embedding icon/version info: {e}");
     }
 }
 
@@ -31,7 +31,7 @@ fn embed() -> Result<(), String> {
     let rc = find_rc().ok_or("rc.exe not found (Windows SDK)")?;
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").map_err(|e| e.to_string())?);
     let out_dir = PathBuf::from(env::var("OUT_DIR").map_err(|e| e.to_string())?);
-    let ico = manifest.join("packaging").join("icons").join("smoothkvm.ico");
+    let ico = manifest.join("packaging").join("icons").join("rustglide.ico");
     if !ico.exists() {
         return Err(format!("{} missing", ico.display()));
     }
@@ -58,12 +58,12 @@ BEGIN
     BLOCK "040904B0"
     BEGIN
       VALUE "CompanyName", "PowerNapps"
-      VALUE "FileDescription", "SmoothKVM"
+      VALUE "FileDescription", "Rustglide"
       VALUE "FileVersion", "{ver}"
-      VALUE "InternalName", "smoothkvm"
+      VALUE "InternalName", "rustglide"
       VALUE "LegalCopyright", "© 2026 PowerNapps"
-      VALUE "OriginalFilename", "smoothkvm.exe"
-      VALUE "ProductName", "SmoothKVM"
+      VALUE "OriginalFilename", "rustglide.exe"
+      VALUE "ProductName", "Rustglide"
       VALUE "ProductVersion", "{ver}"
     END
   END
@@ -74,8 +74,8 @@ BEGIN
 END
 "#
     );
-    let rc_path = out_dir.join("smoothkvm.rc");
-    let res_path = out_dir.join("smoothkvm.res");
+    let rc_path = out_dir.join("rustglide.rc");
+    let res_path = out_dir.join("rustglide.res");
     fs::write(&rc_path, rc_src).map_err(|e| e.to_string())?;
     let out = Command::new(&rc)
         .args(["/nologo", "/fo"])

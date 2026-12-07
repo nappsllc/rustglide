@@ -1,5 +1,5 @@
 //! English-only stand-in for Rustshot's i18n catalog: the UI kit asks for
-//! keys; SmoothKVM's own screens use plain strings.
+//! keys; Rustglide's own screens use plain strings.
 #![allow(dead_code)]
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

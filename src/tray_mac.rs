@@ -95,7 +95,7 @@ unsafe fn create() -> Option<State> {
         let menu = oc::new_obj(objc_cls(c"NSMenu"))?;
         let _: () = msg1(menu.ptr(), objc_sel(c"setAutoenablesItems:"), 0i8);
         let cls = oc::make_class(
-            c"SmoothKVMTrayTarget",
+            c"RustglideTrayTarget",
             &[c"NSMenuDelegate"],
             &[
                 (c"act:", act as *const c_void, c"v@:@"),

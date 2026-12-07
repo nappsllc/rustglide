@@ -1,8 +1,8 @@
 //! Pairing-key authenticated handshake and the frame ciphers.
 //!
 //! Handshake (on the TCP connection, the dialer is "client"):
-//!   both  → `SKVM` ‖ version ‖ X25519 ephemeral public key ‖ 16 random bytes
-//!   master = HMAC(SHA256("smoothkvm/psk/v1" ‖ pairing key), DH ‖ transcript)
+//!   both  → `RGLD` ‖ version ‖ X25519 ephemeral public key ‖ 16 random bytes
+//!   master = HMAC(SHA256("rustglide/psk/v1" ‖ pairing key), DH ‖ transcript)
 //!   client → HMAC(master, "confirm-c")   (the hub checks it first and drops
 //!   hub    → HMAC(master, "confirm-s")    the link on a wrong pairing key)
 //! Then every TCP frame is ChaCha20-Poly1305 with a per-direction key and a
@@ -19,7 +19,7 @@ use x25519_dalek::{PublicKey, StaticSecret};
 
 type HmacSha = Hmac<Sha256>;
 
-const MAGIC: &[u8; 4] = b"SKVM";
+const MAGIC: &[u8; 4] = b"RGLD";
 const HELLO_LEN: usize = 4 + 2 + 32 + 16;
 
 pub fn random<const N: usize>() -> [u8; N] {
@@ -50,7 +50,7 @@ pub fn normalize_key(k: &str) -> String {
 
 fn psk(pairing: &str) -> [u8; 32] {
     let mut h = Sha256::new();
-    h.update(b"smoothkvm/psk/v1");
+    h.update(b"rustglide/psk/v1");
     h.update(normalize_key(pairing).as_bytes());
     h.finalize().into()
 }
@@ -83,7 +83,7 @@ pub struct Session {
 #[derive(Debug)]
 pub enum HandshakeError {
     Io(std::io::Error),
-    NotSmoothKvm,
+    NotRustglide,
     Version(u16),
     WrongKey,
 }
@@ -92,7 +92,7 @@ impl std::fmt::Display for HandshakeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             HandshakeError::Io(e) => write!(f, "{e}"),
-            HandshakeError::NotSmoothKvm => f.write_str("the other side is not SmoothKVM"),
+            HandshakeError::NotRustglide => f.write_str("the other side is not Rustglide"),
             HandshakeError::Version(v) => write!(f, "the other side speaks protocol version {v}"),
             HandshakeError::WrongKey => f.write_str("pairing keys do not match"),
         }
@@ -119,7 +119,7 @@ pub fn handshake<S: Read + Write>(s: &mut S, pairing: &str, client: bool) -> Res
     let mut theirs = [0u8; HELLO_LEN];
     s.read_exact(&mut theirs)?;
     if &theirs[..4] != MAGIC {
-        return Err(HandshakeError::NotSmoothKvm);
+        return Err(HandshakeError::NotRustglide);
     }
     let v = u16::from_le_bytes([theirs[4], theirs[5]]);
     if v != crate::proto::VERSION {

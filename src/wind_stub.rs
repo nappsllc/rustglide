@@ -1,4 +1,4 @@
-//! Linux: no windows (SmoothKVM runs on Windows and macOS); just enough
+//! Linux: no windows (Rustglide runs on Windows and macOS); just enough
 //! for the window kit to build, so the UI can be rendered in tests.
 #![allow(dead_code)]
 use super::*;

@@ -251,6 +251,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustglide"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "anyhow",
+ "chacha20poly1305",
+ "getrandom",
+ "hmac",
+ "sha2",
+ "windows",
+ "x25519-dalek",
+]
+
+[[package]]
 name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -295,20 +309,6 @@ dependencies = [
  "cfg-if",
  "cpufeatures",
  "digest",
-]
-
-[[package]]
-name = "smoothkvm"
-version = "0.1.0"
-dependencies = [
- "ab_glyph",
- "anyhow",
- "chacha20poly1305",
- "getrandom",
- "hmac",
- "sha2",
- "windows",
- "x25519-dalek",
 ]
 
 [[package]]

@@ -2,7 +2,7 @@
 //! the menu model, the state the icon shows, and the queue of picked
 //! actions that the settings window's timer drains (`take`).
 //!
-//! Menu: a greyed status line, Open SmoothKVM, Bring pointer home, Quit.
+//! Menu: a greyed status line, Open Rustglide, Bring pointer home, Quit.
 //! A left click on the Windows icon opens the window.
 
 use std::sync::Mutex;
@@ -36,9 +36,9 @@ impl Item {
         match self {
             Item::Status => state().0,
             Item::Separator => String::new(),
-            Item::Do(Action::Open) => "Open SmoothKVM".into(),
+            Item::Do(Action::Open) => "Open Rustglide".into(),
             Item::Do(Action::Home) => "Bring pointer home".into(),
-            Item::Do(Action::Quit) => "Quit SmoothKVM".into(),
+            Item::Do(Action::Quit) => "Quit Rustglide".into(),
         }
     }
 }
@@ -64,9 +64,9 @@ pub fn state() -> (String, bool) {
     STATE.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_else(|| ("Starting…".into(), false))
 }
 
-/// The tooltip: "SmoothKVM · <status>".
+/// The tooltip: "Rustglide · <status>".
 pub fn tip() -> String {
-    format!("SmoothKVM · {}", state().0)
+    format!("Rustglide · {}", state().0)
 }
 
 /// The connection changed: the icon and tooltip follow (only on a change).
@@ -86,7 +86,7 @@ pub fn set_state(text: &str, connected: bool) {
 /// Port of the single-instance socket (localhost only).
 const INSTANCE_PORT: u16 = 24852;
 
-/// Claim the single-instance socket. `false`: another SmoothKVM runs here;
+/// Claim the single-instance socket. `false`: another Rustglide runs here;
 /// it was asked to show its window (or, with `--quit`, to quit: the
 /// installer does that before replacing the exe).
 pub fn first_instance() -> bool {
@@ -101,8 +101,8 @@ pub fn first_instance() -> bool {
                     let mut b = [0u8; 16];
                     while let Ok((n, _)) = sock.recv_from(&mut b) {
                         match &b[..n] {
-                            b"smoothkvm:open" => push(Action::Open),
-                            b"smoothkvm:quit" => push(Action::Quit),
+                            b"rustglide:open" => push(Action::Open),
+                            b"rustglide:quit" => push(Action::Quit),
                             _ => {}
                         }
                     }
@@ -112,7 +112,7 @@ pub fn first_instance() -> bool {
         }
         Err(_) => {
             let Ok(s) = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)) else { return true };
-            let msg: &[u8] = if quit { b"smoothkvm:quit" } else { b"smoothkvm:open" };
+            let msg: &[u8] = if quit { b"rustglide:quit" } else { b"rustglide:open" };
             let _ = s.send_to(msg, (Ipv4Addr::LOCALHOST, INSTANCE_PORT));
             false
         }
@@ -233,7 +233,7 @@ mod tests {
         assert!(tf.chunks(4).all(|p| p[3] <= 115));
     }
 
-    /// Writes packaging/icons/smoothkvm.ico and smoothkvm.icns from
+    /// Writes packaging/icons/rustglide.ico and rustglide.icns from
     /// `icon_rgba` (run after changing the drawing:
     /// `cargo test -- --ignored write_app_icons`).
     #[test]
@@ -257,7 +257,7 @@ mod tests {
         for p in &pngs {
             ico.extend_from_slice(p);
         }
-        std::fs::write(dir.join("smoothkvm.ico"), ico).unwrap();
+        std::fs::write(dir.join("rustglide.ico"), ico).unwrap();
         // ICNS with PNG entries.
         let mut body = Vec::new();
         for (tag, n) in [(b"icp4", 16u32), (b"icp5", 32), (b"ic07", 128), (b"ic08", 256), (b"ic09", 512), (b"ic10", 1024)] {
@@ -269,13 +269,13 @@ mod tests {
         let mut icns = b"icns".to_vec();
         icns.extend_from_slice(&(body.len() as u32 + 8).to_be_bytes());
         icns.extend_from_slice(&body);
-        std::fs::write(dir.join("smoothkvm.icns"), icns).unwrap();
+        std::fs::write(dir.join("rustglide.icns"), icns).unwrap();
     }
 
     #[test]
     fn status_line_is_first_and_follows_state() {
         set_state("Connected to 192.168.50.1", true);
         assert_eq!(MENU[0].label(), "Connected to 192.168.50.1");
-        assert_eq!(tip(), "SmoothKVM · Connected to 192.168.50.1");
+        assert_eq!(tip(), "Rustglide · Connected to 192.168.50.1");
     }
 }

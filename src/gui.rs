@@ -1,4 +1,4 @@
-//! The SmoothKVM window, drawn with Rustshot's Settings kit: a section
+//! The Rustglide window, drawn with Rustshot's Settings kit: a section
 //! rail on the left, a header, rows of label + controls, and a footer.
 //!
 //! Sections: **Connection** (this computer's name, hub or dial-out, the
@@ -134,7 +134,7 @@ pub fn run(rt: Arc<Runtime>, hidden: bool) -> anyhow::Result<()> {
         start_hidden: hidden,
         canvas_map: None,
     };
-    let spec = WindowSpec { title: "SmoothKVM".into(), w: W, h: H, resizable: false, min: (W, H), controls: Controls::MinClose, hidden };
+    let spec = WindowSpec { title: "Rustglide".into(), w: W, h: H, resizable: false, min: (W, H), controls: Controls::MinClose, hidden };
     wind::run_window(spec, &mut w)
 }
 
@@ -166,7 +166,7 @@ fn alt_down() -> bool {
     return false;
 }
 
-/// Close hides the window: SmoothKVM keeps running from the tray. On
+/// Close hides the window: Rustglide keeps running from the tray. On
 /// macOS the Dock icon goes with it (accessory policy while hidden).
 fn hide_window(h: Hwnd) {
     #[cfg(windows)]
@@ -440,7 +440,7 @@ fn paint(ui: &mut Ui, s: &mut Paint) -> Option<Click> {
     let r = 9.0;
     dot(ui, 24.0, brand_y, r, tok.ac);
     dot(ui, 24.0, brand_y, r - 4.0, tok.side);
-    label(ui, 14.0, "SmoothKVM", 40.0, brand_y, tok.tx, true);
+    label(ui, 14.0, "Rustglide", 40.0, brand_y, tok.tx, true);
     let items: Vec<(&str, &str)> = SECTIONS.to_vec();
     let area = FRect { x: 10.0, y: 52.0, w: RAIL_W - 20.0, h: h - 52.0 - 12.0 };
     ui.rail("rail", &items, ABOUT, area, s.section, &RAIL, &tok);
@@ -596,7 +596,7 @@ fn computers(ui: &mut Ui, s: &mut Paint, tok: &Tok, click: &mut Option<Click>) {
     let me = s.rt.me();
     ui.sec("Computers", tok);
     if sh.machines.is_empty() {
-        row(ui, tok, "Nobody here yet", Some("Start SmoothKVM on your other computers with the same pairing key."), ROW_H, |_| {});
+        row(ui, tok, "Nobody here yet", Some("Start Rustglide on your other computers with the same pairing key."), ROW_H, |_| {});
         return;
     }
     let mut ms = sh.machines.clone();
@@ -840,19 +840,19 @@ fn about(ui: &mut Ui, s: &mut Paint, tok: &Tok, click: &mut Option<Click>) {
         cfg.theme = want.into();
         s.rt.set_config(cfg);
     }
-    ui.sec("SmoothKVM", tok);
-    row(ui, tok, &format!("Version {}", env!("CARGO_PKG_VERSION")), Some("One keyboard and mouse for every Windows and Mac computer on your desk, over Ethernet or Wi-Fi."), 50.0, |_| {});
+    ui.sec("Rustglide", tok);
+    row(ui, tok, &format!("Version {}", env!("CARGO_PKG_VERSION")), Some("One keyboard and mouse for every Windows and Mac computer on your desk. Open source, Apache License 2.0."), 62.0, |_| {});
     #[cfg(target_os = "macos")]
     {
         let ok = crate::plat_mac::trusted(false);
-        row(ui, tok, "Accessibility", Some(if ok { "Allowed: SmoothKVM can share this Mac's mouse and keyboard." } else { "Needed to send and receive input on this Mac." }), ROW_H, |ui| {
+        row(ui, tok, "Accessibility", Some(if ok { "Allowed: Rustglide can share this Mac's mouse and keyboard." } else { "Needed to send and receive input on this Mac." }), ROW_H, |ui| {
             if !ok && ui.cbutton("ax", "Open Settings", None, true, tok) {
                 *click = Some(Click::Accessibility);
             }
         });
     }
-    row(ui, tok, "Running in the background", Some("Closing the window keeps SmoothKVM connected. Quit stops sharing on this computer."), 50.0, |ui| {
-        if ui.cbutton("quit", "Quit SmoothKVM", None, false, tok) {
+    row(ui, tok, "Running in the background", Some("Closing the window keeps Rustglide connected. Quit stops sharing on this computer."), 50.0, |ui| {
+        if ui.cbutton("quit", "Quit Rustglide", None, false, tok) {
             *click = Some(Click::Quit);
         }
     });
@@ -860,7 +860,7 @@ fn about(ui: &mut Ui, s: &mut Paint, tok: &Tok, click: &mut Option<Click>) {
 
 impl Driver for Window {
     fn title(&self) -> Option<String> {
-        Some("SmoothKVM".into())
+        Some("Rustglide".into())
     }
 
     fn on_create(&mut self, hwnd: Hwnd) {

@@ -1,4 +1,4 @@
-//! Key chords (from Rustshot's keymap/hotkey): SmoothKVM's own hotkeys
+//! Key chords (from Rustshot's keymap/hotkey): Rustglide's own hotkeys
 //! (switch machine, lock to this machine) are recorded with the Settings
 //! kit's key caps.
 #![allow(dead_code)]

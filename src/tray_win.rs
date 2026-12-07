@@ -40,13 +40,13 @@ pub fn start() {
         .name("tray".into())
         .spawn(move || unsafe {
             let hinst = GetModuleHandleW(PCWSTR::null()).unwrap_or_default();
-            let class = w!("SmoothKVMTray");
+            let class = w!("RustglideTray");
             let wc = WNDCLASSW { lpfnWndProc: Some(proc_), hInstance: hinst.into(), lpszClassName: class, ..Default::default() };
             RegisterClassW(&wc);
             let hwnd = CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 class,
-                w!("SmoothKVM tray"),
+                w!("Rustglide tray"),
                 WS_OVERLAPPED,
                 0,
                 0,
@@ -168,7 +168,7 @@ fn add_icon(hwnd: HWND) {
         nid.hIcon = new_icon(hwnd);
         copy_wide(&mut nid.szTip, &tray::tip());
         if !Shell_NotifyIconW(NIM_ADD, &nid).as_bool() {
-            eprintln!("SmoothKVM: could not add the notification-area icon");
+            eprintln!("Rustglide: could not add the notification-area icon");
         }
     }
 }
@@ -201,7 +201,7 @@ fn show_menu(hwnd: HWND) {
                 }
             }
         }
-        let _ = SetMenuDefaultItem(menu, 3, 0); // "Open SmoothKVM" in bold
+        let _ = SetMenuDefaultItem(menu, 3, 0); // "Open Rustglide" in bold
         let mut pt = POINT::default();
         let _ = GetCursorPos(&mut pt);
         // Required so the menu dismisses when the user clicks elsewhere.

@@ -17,8 +17,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::BOOL;
 
-/// `dwExtraInfo` of every event SmoothKVM injects.
-const MAGIC: usize = 0x534B_564D; // "SKVM"
+/// `dwExtraInfo` of every event Rustglide injects.
+const MAGIC: usize = 0x5247_4C44; // "RGLD"
 
 static ENGINE: OnceLock<Arc<Mutex<Engine>>> = OnceLock::new();
 
@@ -63,14 +63,14 @@ pub fn dpi_aware() {
 pub fn start_capture(e: Arc<Mutex<Engine>>) {
     let _ = ENGINE.set(e);
     std::thread::Builder::new()
-        .name("skvm-hooks".into())
+        .name("rglide-hooks".into())
         .spawn(|| unsafe {
             use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
             let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
             let m = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), None, 0);
             let k = SetWindowsHookExW(WH_KEYBOARD_LL, Some(key_proc), None, 0);
             if m.is_err() || k.is_err() {
-                eprintln!("smoothkvm: could not install input hooks");
+                eprintln!("rustglide: could not install input hooks");
             }
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
@@ -320,9 +320,9 @@ pub fn set_autostart(on: bool) -> bool {
         let ok = if on {
             let v: Vec<u16> = format!("\"{}\" --hidden", exe.display()).encode_utf16().chain([0]).collect();
             let bytes = std::slice::from_raw_parts(v.as_ptr() as *const u8, v.len() * 2);
-            RegSetValueExW(k, &HSTRING::from("SmoothKVM"), None, REG_SZ, Some(bytes)).is_ok()
+            RegSetValueExW(k, &HSTRING::from("Rustglide"), None, REG_SZ, Some(bytes)).is_ok()
         } else {
-            let _ = RegDeleteValueW(k, &HSTRING::from("SmoothKVM"));
+            let _ = RegDeleteValueW(k, &HSTRING::from("Rustglide"));
             true
         };
         let _ = RegCloseKey(k);
@@ -333,5 +333,5 @@ pub fn set_autostart(on: bool) -> bool {
 pub fn autostart_enabled() -> bool {
     use windows::Win32::System::Registry::*;
     use windows::core::{HSTRING, w};
-    unsafe { RegGetValueW(HKEY_CURRENT_USER, w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run"), &HSTRING::from("SmoothKVM"), RRF_RT_REG_SZ, None, None, None).is_ok() }
+    unsafe { RegGetValueW(HKEY_CURRENT_USER, w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run"), &HSTRING::from("Rustglide"), RRF_RT_REG_SZ, None, None, None).is_ok() }
 }

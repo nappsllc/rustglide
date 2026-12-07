@@ -1,4 +1,4 @@
-SmoothKVM — Copyright 2026 PowerNapps
+Rustglide — Copyright 2026 PowerNapps
 
 The window kit (src/ui, src/wind*.rs, src/uifb.rs, src/fonts.rs, src/text*.rs,
 src/raster.rs, src/theme.rs, src/icon_path.rs and their helpers) comes from

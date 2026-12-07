@@ -1,12 +1,12 @@
-; SmoothKVM installer: per-user, no admin rights needed (works on locked-down
+; Rustglide installer: per-user, no admin rights needed (works on locked-down
 ; work laptops).
 ; Build: makensis /DPRODUCT_VERSION=x.y.z packaging\windows\installer.nsi
-; Output: dist\SmoothKVM-<version>-setup.exe
+; Output: dist\Rustglide-<version>-setup.exe
 !ifndef PRODUCT_VERSION
   !define PRODUCT_VERSION "0.1.0"
 !endif
-!define PRODUCT_NAME "SmoothKVM"
-!define PRODUCT_EXE "smoothkvm.exe"
+!define PRODUCT_NAME "Rustglide"
+!define PRODUCT_EXE "rustglide.exe"
 !define PRODUCT_PUBLISHER "PowerNapps"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT_NAME}"
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
@@ -26,12 +26,16 @@ InstallDir "$LOCALAPPDATA\Programs\${PRODUCT_NAME}"
 InstallDirRegKey HKCU "Software\${PRODUCT_NAME}" "InstallDir"
 RequestExecutionLevel user
 
-!define MUI_ICON "..\icons\smoothkvm.ico"
-!define MUI_UNICON "..\icons\smoothkvm.ico"
+!define MUI_ICON "..\icons\rustglide.ico"
+!define MUI_UNICON "..\icons\rustglide.ico"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${PRODUCT_EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Start ${PRODUCT_NAME}"
 
+!define MUI_LICENSEPAGE_TEXT_TOP "Rustglide is open source under the Apache License 2.0."
+!define MUI_LICENSEPAGE_BUTTON "&Next >"
+!define MUI_LICENSEPAGE_TEXT_BOTTOM "Click Next to continue."
+!insertmacro MUI_PAGE_LICENSE "..\..\LICENSE"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
@@ -46,9 +50,9 @@ VIAddVersionKey "FileDescription" "${PRODUCT_NAME} installer"
 VIAddVersionKey "FileVersion" "${PRODUCT_VERSION}"
 VIAddVersionKey "ProductVersion" "${PRODUCT_VERSION}"
 VIAddVersionKey "CompanyName" "${PRODUCT_PUBLISHER}"
-VIAddVersionKey "LegalCopyright" "${PRODUCT_PUBLISHER}"
+VIAddVersionKey "LegalCopyright" "Copyright 2026 ${PRODUCT_PUBLISHER}. Apache License 2.0"
 
-; Ask a running SmoothKVM (it lives in the tray) to quit, and wait up to
+; Ask a running Rustglide (it lives in the tray) to quit, and wait up to
 ; 5 s for its tray window to go, so its exe can be replaced or removed.
 !macro StopRunning
   ${If} ${FileExists} "$INSTDIR\${PRODUCT_EXE}"
@@ -56,7 +60,7 @@ VIAddVersionKey "LegalCopyright" "${PRODUCT_PUBLISHER}"
   ${EndIf}
   StrCpy $R0 0
   ${Do}
-    FindWindow $R1 "SmoothKVMTray"
+    FindWindow $R1 "RustglideTray"
     ${If} $R1 = 0
       ${Break}
     ${EndIf}
@@ -66,7 +70,7 @@ VIAddVersionKey "LegalCopyright" "${PRODUCT_PUBLISHER}"
   Sleep 200
 !macroend
 
-Section "SmoothKVM (required)" SecMain
+Section "Rustglide (required)" SecMain
   SectionIn RO
   !insertmacro StopRunning
   SetOutPath "$INSTDIR"
@@ -119,5 +123,5 @@ Section "Uninstall"
   DeleteRegValue HKCU "${RUN_KEY}" "${PRODUCT_NAME}"
   DeleteRegKey HKCU "${UNINST_KEY}"
   DeleteRegKey HKCU "Software\${PRODUCT_NAME}"
-  ; Settings and pairing key (%APPDATA%\SmoothKVM) are kept for a reinstall.
+  ; Settings and pairing key (%APPDATA%\Rustglide) are kept for a reinstall.
 SectionEnd

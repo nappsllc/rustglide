@@ -44,7 +44,7 @@ pub fn dir() -> PathBuf {
     } else {
         std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
     };
-    base.unwrap_or_else(std::env::temp_dir).join(if cfg!(any(windows, target_os = "macos")) { "SmoothKVM" } else { "smoothkvm" })
+    base.unwrap_or_else(std::env::temp_dir).join(if cfg!(any(windows, target_os = "macos")) { "Rustglide" } else { "rustglide" })
 }
 
 pub fn hostname() -> String {
@@ -93,7 +93,7 @@ impl Config {
 
     pub fn to_text(&self) -> String {
         format!(
-            "# SmoothKVM settings\nid = {:016x}\nname = {}\nhub = {}\nport = {}\nhub_addrs = {}\npairing = {}\nlast_good = {}\ntheme = {}\nstart_hidden = {}\n",
+            "# Rustglide settings\nid = {:016x}\nname = {}\nhub = {}\nport = {}\nhub_addrs = {}\npairing = {}\nlast_good = {}\ntheme = {}\nstart_hidden = {}\n",
             self.id, self.name, self.hub, self.port, self.hub_addrs, self.pairing, self.last_good, self.theme, self.start_hidden
         )
     }

@@ -1,4 +1,4 @@
-//! SmoothKVM: one keyboard and mouse across Windows and macOS machines.
+//! Rustglide: one keyboard and mouse across Windows and macOS machines.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[macro_use]
@@ -73,7 +73,7 @@ fn main() {
     let rt = app::Runtime::start(cfg);
     tray::start();
     if let Err(e) = gui::run(rt.clone(), hidden) {
-        eprintln!("smoothkvm: {e:#}");
+        eprintln!("rustglide: {e:#}");
     }
     tray::stop();
     // Leaving: never strand the pointer on another computer.
@@ -83,5 +83,5 @@ fn main() {
 
 #[cfg(not(any(windows, target_os = "macos")))]
 fn main() {
-    eprintln!("SmoothKVM runs on Windows and macOS.");
+    eprintln!("Rustglide runs on Windows and macOS.");
 }
