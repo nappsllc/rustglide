@@ -1,0 +1,71 @@
+# SmoothKVM
+
+One keyboard and mouse for every Windows and Mac computer on your desk.
+Move the pointer off the edge of one screen and it carries on onto the next
+computer's screen, over an Ethernet cable or Wi-Fi.
+
+- **One inbound port.** One computer is the *hub* and accepts connections;
+  every other computer only dials out to it. A locked-down work laptop that
+  can't accept incoming connections just connects out.
+- **Pick the main computer.** The main computer's mouse and keyboard drive
+  all the others, so its drivers (Razer Synapse and the like) and its pointer
+  settings shape the feel everywhere. Any computer can be main; change it in
+  *Computers*.
+- **Any layout.** Every display of every computer goes on one canvas: side
+  by side, stacked, or any mix of rows and columns. Edges snap together.
+- **Fast.** Pointer moves ride a UDP fast path (a late packet is simply
+  superseded, so Wi-Fi hiccups never pile up), clicks and keys ride TCP with
+  Nagle off, and absolute positions mean a lost packet can never make the
+  pointer drift. If UDP is blocked, it falls back to TCP by itself.
+- **Reconnects by itself.** Computers that connect out race every address
+  they know (the typed ones, the last one that worked, and any hub found by a
+  LAN broadcast) and keep the fastest, so a cable plugged back in or a new
+  Wi-Fi address is picked up within a second or two.
+- **Encrypted.** Every link is X25519 + ChaCha20-Poly1305, keyed with the
+  pairing key you share between your computers.
+- Shared clipboard text, Ctrl ↔ Cmd mapping between Windows and Mac,
+  per-computer pointer speed, keep-clear screen corners.
+
+The window uses the same UI kit as [Rustshot](https://github.com/nappsllc/rustshot).
+
+## Set up
+
+1. Start SmoothKVM on the computer that can accept incoming connections and
+   set **Connection → Role** to **Hub**. Allow it through the firewall when
+   asked (TCP and UDP port 24850; LAN discovery uses UDP 24851).
+2. Copy its **Pairing key** (Copy button).
+3. On every other computer, set **Role** to **Connects to hub**, paste the
+   pairing key and click **Apply**. Leave **Hub address** empty to find the hub
+   on the network, or type its address (several, comma separated: the cable
+   one and the Wi-Fi one; the fastest wins).
+4. In **Layout**, drag the displays to match your desk.
+5. In **Computers**, make the computer your mouse and keyboard are plugged
+   into the **main** one.
+
+Hotkeys on the main computer: **Ctrl+Alt+Home** brings the pointer home,
+**Ctrl+Alt+End** jumps to the next computer.
+
+### macOS
+
+SmoothKVM needs **Accessibility** (System Settings → Privacy & Security →
+Accessibility) to read and send mouse and keyboard input. The CI build is
+ad-hoc signed: the first time, right-click the app and choose **Open**.
+
+### Windows
+
+Windows does not let any app send input to a window running as
+administrator unless the app also runs as administrator; run SmoothKVM
+elevated on a computer where you need to control elevated windows.
+
+## Build
+
+```
+cargo build --release
+```
+
+`cargo test` runs the protocol, crypto, layout, engine and network tests on
+any OS, and renders the window's sections to `target/preview/*.png`.
+
+## License
+
+Apache-2.0. See NOTICE.
