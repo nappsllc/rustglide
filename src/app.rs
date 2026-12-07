@@ -333,10 +333,6 @@ impl Runtime {
     }
 }
 
-/// Clipboard blobs are sent at most this fast, so a big image or file
-/// never crowds out the pointer and keys on a slow (Wi-Fi) link.
-const CLIP_RATE: usize = 12 << 20;
-
 fn clip_worker(rx: mpsc::Receiver<ClipJob>, out: Outlet, _me: MachineId) {
     use crate::clipdata::{self, Assembler, Got};
     use std::sync::atomic::AtomicBool;
@@ -347,13 +343,17 @@ fn clip_worker(rx: mpsc::Receiver<ClipJob>, out: Outlet, _me: MachineId) {
     let mut sending: HashMap<MachineId, Arc<AtomicBool>> = HashMap::new();
     let mut asm = Assembler::default();
     let mut next_id: u32 = crate::crypto::random::<4>().iter().fold(0u32, |a, &b| a << 8 | b as u32);
-    let mut send = |to: MachineId, blob: Blob, sending: &mut HashMap<MachineId, Arc<AtomicBool>>| {
+    // Acks of the transfer running to each machine go to its thread.
+    let mut acks: HashMap<MachineId, (u32, mpsc::Sender<u32>)> = HashMap::new();
+    let mut send = |to: MachineId, blob: Blob, sending: &mut HashMap<MachineId, Arc<AtomicBool>>, acks: &mut HashMap<MachineId, (u32, mpsc::Sender<u32>)>| {
         let cancel = Arc::new(AtomicBool::new(false));
         if let Some(old) = sending.insert(to, cancel.clone()) {
             old.store(true, Ordering::SeqCst);
         }
         next_id = next_id.wrapping_add(1);
         let id = next_id;
+        let (atx, arx) = mpsc::channel::<u32>();
+        acks.insert(to, (id, atx));
         let out = out.clone();
         std::thread::Builder::new()
             .name("skvm-clip-tx".into())
@@ -365,14 +365,23 @@ fn clip_worker(rx: mpsc::Receiver<ClipJob>, out: Outlet, _me: MachineId) {
                         None => return,
                     },
                 };
-                let pause = Duration::from_secs_f64(clipdata::CHUNK as f64 / CLIP_RATE as f64);
-                for (seq, total, data) in clipdata::chunks(&blob) {
+                // Paced by the receiver's acks (see `clipdata::Pacer`).
+                let mut pacer = clipdata::Pacer::default();
+                let mut parts = clipdata::chunks(&blob).peekable();
+                while parts.peek().is_some() || pacer.in_flight() > 0 {
                     if cancel.load(Ordering::SeqCst) {
                         return;
                     }
-                    out(to, &Msg::Clip { id, seq, total, data: data.to_vec() }, false);
-                    if seq + 1 < total {
-                        std::thread::sleep(pause);
+                    while pacer.may_send()
+                        && let Some((seq, total, data)) = parts.next()
+                    {
+                        pacer.sent(seq, std::time::Instant::now());
+                        out(to, &Msg::Clip { id, seq, total, data: data.to_vec() }, false);
+                    }
+                    match arx.recv_timeout(Duration::from_secs(10)) {
+                        Ok(seq) => pacer.acked(seq, std::time::Instant::now()),
+                        // The other side went away (or never acks): give up.
+                        Err(_) => return,
                     }
                 }
             })
@@ -386,12 +395,20 @@ fn clip_worker(rx: mpsc::Receiver<ClipJob>, out: Outlet, _me: MachineId) {
                     let k = clipdata::key(&c);
                     if given.get(&to) != Some(&k) {
                         given.insert(to, k);
-                        send(to, Blob::Pack(c), &mut sending);
+                        send(to, Blob::Pack(c), &mut sending, &mut acks);
                     }
                 }
             }
             ClipJob::Pull(from) => out(from, &Msg::ClipboardReq, false),
+            ClipJob::Ack { from, id, seq } => {
+                if let Some((tid, tx)) = acks.get(&from)
+                    && *tid == id
+                {
+                    let _ = tx.send(seq);
+                }
+            }
             ClipJob::Part { from, id, seq, total, data, then } => {
+                out(from, &Msg::ClipAck { id, seq }, false);
                 let Some(blob) = asm.add(from, id, seq, total, &data) else { continue };
                 let Some(got) = clipdata::unpack(&blob) else { continue };
                 let set = match got {
@@ -414,7 +431,7 @@ fn clip_worker(rx: mpsc::Receiver<ClipJob>, out: Outlet, _me: MachineId) {
                     if let Some(k) = k {
                         given.insert(to, k);
                     }
-                    send(to, Blob::Ready(blob), &mut sending);
+                    send(to, Blob::Ready(blob), &mut sending, &mut acks);
                 }
             }
         }

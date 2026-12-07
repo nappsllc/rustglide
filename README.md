@@ -25,7 +25,8 @@ computer's screen, over an Ethernet cable or Wi-Fi.
   pairing key you share between your computers.
 - **Shared clipboard:** text, images and files (folders too, up to 512 MB).
   Copy on one computer, paste on the one the pointer moved to. Big
-  clipboards stream in the background, paced so the pointer stays smooth;
+  clipboards stream in the background at full link speed, backing off
+  as soon as the link starts to queue, so the pointer stays smooth;
   received files are kept under `%LOCALAPPDATA%\SmoothKVM\Clipboard`
   (`~/Library/Caches/SmoothKVM/Clipboard` on a Mac), the last few only.
 - Ctrl ↔ Cmd mapping between Windows and Mac, per-computer pointer speed,

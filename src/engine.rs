@@ -48,6 +48,8 @@ pub enum ClipJob {
     Part { from: MachineId, id: u32, seq: u32, total: u32, data: Vec<u8>, then: Option<MachineId> },
     /// Answer a request from this machine.
     Answer(MachineId),
+    /// `from` got chunk `seq` of our transfer `id`.
+    Ack { from: MachineId, id: u32, seq: u32 },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -496,6 +498,7 @@ impl Engine {
                 (self.clip)(ClipJob::Part { from, id, seq, total, data: data.clone(), then });
             }
             Msg::ClipboardReq => (self.clip)(ClipJob::Answer(from)),
+            Msg::ClipAck { id, seq } => (self.clip)(ClipJob::Ack { from, id, seq }),
             _ => {}
         }
     }

@@ -15,7 +15,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// Bytes per `Msg::Clip` frame.
-pub const CHUNK: usize = 64 << 10;
+pub const CHUNK: usize = 16 << 10;
 /// The largest clipboard sent (files and images); bigger ones are skipped.
 pub const MAX_BLOB: usize = 512 << 20;
 
@@ -219,6 +219,71 @@ pub fn chunks(blob: &[u8]) -> impl Iterator<Item = (u32, u32, &[u8])> {
     parts.into_iter().enumerate().map(move |(i, c)| (i as u32, total, c))
 }
 
+/// Delay-based pacing of a transfer (in the spirit of LEDBAT): the
+/// receiver acks every chunk; while acks come back no slower than the
+/// fastest seen plus `TARGET`, the window grows (doubling per round trip),
+/// and once queues build up it shrinks. So a cable runs at full speed and
+/// a busy Wi-Fi link never queues more than a few ms ahead of the pointer
+/// and keys that share it.
+pub struct Pacer {
+    /// Chunks allowed in flight.
+    cwnd: f64,
+    base: Option<Duration>,
+    sent: HashMap<u32, Instant>,
+    /// No second cut within one round trip.
+    cut_at: Option<Instant>,
+    /// Past the first cut: grow by one chunk per round trip, not per ack.
+    steady: bool,
+}
+
+/// Queueing delay the pacer allows on top of the bare round trip.
+pub const TARGET: Duration = Duration::from_millis(5);
+const MAX_WINDOW: f64 = 2048.0; // 32 MB in flight
+
+impl Default for Pacer {
+    fn default() -> Self {
+        Pacer { cwnd: 4.0, base: None, sent: HashMap::new(), cut_at: None, steady: false }
+    }
+}
+
+impl Pacer {
+    pub fn may_send(&self) -> bool {
+        (self.sent.len() as f64) < self.cwnd.floor().max(1.0)
+    }
+
+    pub fn sent(&mut self, seq: u32, now: Instant) {
+        self.sent.insert(seq, now);
+    }
+
+    pub fn in_flight(&self) -> usize {
+        self.sent.len()
+    }
+
+    pub fn window(&self) -> usize {
+        self.cwnd as usize
+    }
+
+    /// An ack for `seq` (acks for earlier chunks are implied: one ordered link).
+    pub fn acked(&mut self, seq: u32, now: Instant) {
+        let Some(at) = self.sent.get(&seq).copied() else { return };
+        self.sent.retain(|&s, _| s > seq);
+        let rtt = now.saturating_duration_since(at);
+        let base = *self.base.get_or_insert(rtt);
+        let base = base.min(rtt);
+        self.base = Some(base);
+        if rtt <= base + TARGET {
+            let step = if self.steady { 1.0 / self.cwnd } else { 1.0 };
+            self.cwnd = (self.cwnd + step).min(MAX_WINDOW);
+        } else if self.cut_at.is_none_or(|t| now.saturating_duration_since(t) > rtt) {
+            // Shrink in proportion to how far past the target the queue is.
+            let over = (rtt - base).as_secs_f64() / TARGET.as_secs_f64();
+            self.cwnd = (self.cwnd / over.max(1.25)).max(1.0);
+            self.cut_at = Some(now);
+            self.steady = true;
+        }
+    }
+}
+
 /// Reassembles blobs from their chunks, per sender and transfer id. A new
 /// transfer from a sender drops that sender's unfinished one; stale ones
 /// expire.
@@ -330,6 +395,50 @@ mod tests {
         b.extend_from_slice(&1u64.to_le_bytes());
         b.push(b'x');
         assert!(unpack(&b).is_none());
+    }
+
+    /// A simulated link: `rate` bytes/s through one FIFO queue, `prop`
+    /// one-way propagation. Returns (seconds to send `bytes`, worst
+    /// queueing delay a key pressed meanwhile would see).
+    fn simulate(rate: f64, prop: f64, bytes: usize) -> (f64, f64) {
+        let mut p = Pacer::default();
+        let t0 = Instant::now();
+        let at = |s: f64| t0 + Duration::from_secs_f64(s);
+        let total = bytes.div_ceil(CHUNK) as u32;
+        let tx = CHUNK as f64 / rate;
+        let (mut now, mut link_free, mut next, mut worst) = (0.0f64, 0.0f64, 0u32, 0.0f64);
+        // Pending acks: (arrival time, seq).
+        let mut acks: std::collections::VecDeque<(f64, u32)> = Default::default();
+        while next < total || !acks.is_empty() {
+            while next < total && p.may_send() {
+                let start = link_free.max(now);
+                worst = worst.max(start - now);
+                link_free = start + tx;
+                acks.push_back((link_free + 2.0 * prop, next));
+                p.sent(next, at(now));
+                next += 1;
+            }
+            let (t, seq) = acks.pop_front().unwrap();
+            now = now.max(t);
+            p.acked(seq, at(now));
+        }
+        (now, worst)
+    }
+
+    #[test]
+    fn pacer_fills_a_cable_and_spares_wifi() {
+        let mb100 = 100 << 20;
+        // Gigabit cable: ~110 MB/s of payload, 0.2 ms each way.
+        let (secs, q) = simulate(110e6, 0.0002, mb100);
+        eprintln!("cable: {secs:.2}s, queue {:.1} ms", q * 1e3);
+        assert!(secs < 1.2, "gigabit took {secs:.2}s");
+        // Busy Wi-Fi: 40 Mbit/s, 3 ms each way. Near line rate, and the
+        // queue in front of a key stays short.
+        let (secs, q2) = simulate(5e6, 0.003, 20 << 20);
+        eprintln!("wifi: {secs:.2}s, queue {:.1} ms", q2 * 1e3);
+        assert!(secs < (20 << 20) as f64 / 5e6 * 1.25, "wifi took {secs:.2}s");
+        assert!(q2 < 0.02, "wifi queue {:.1} ms", q2 * 1e3);
+        assert!(q < 0.02, "cable queue {:.1} ms", q * 1e3);
     }
 
     #[test]

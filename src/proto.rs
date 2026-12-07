@@ -188,6 +188,8 @@ pub enum Msg {
     Clip { id: u32, seq: u32, total: u32, data: Vec<u8> },
     /// Ask the machine for its clipboard (answered with `Clip` chunks).
     ClipboardReq,
+    /// Chunk `seq` of clipboard transfer `id` arrived (paces the sender).
+    ClipAck { id: u32, seq: u32 },
     /// Keeps the radios of a Wi-Fi link awake while a computer is being
     /// driven (power saving would otherwise delay the next move).
     Nop,
@@ -456,6 +458,11 @@ pub fn encode_into(w: &mut W, env: Env, m: &Msg) {
         }
         Msg::ClipboardReq => w.u8(14),
         Msg::Nop => w.u8(15),
+        Msg::ClipAck { id, seq } => {
+            w.u8(16);
+            w.u32(*id);
+            w.u32(*seq);
+        }
     }
 }
 
@@ -477,6 +484,7 @@ pub fn decode(b: &[u8]) -> Result<(Env, Msg), Short> {
         12 => Msg::Key { usage: r.u16()?, down: r.bool()? },
         13 => Msg::Clip { id: r.u32()?, seq: r.u32()?, total: r.u32()?, data: r.bytes()? },
         14 => Msg::ClipboardReq,
+        16 => Msg::ClipAck { id: r.u32()?, seq: r.u32()? },
         15 => Msg::Nop,
         _ => return Err(Short),
     };
@@ -522,6 +530,7 @@ mod tests {
         rt(Msg::Clip { id: 3, seq: 1, total: 2, data: vec![1, 2, 3] });
         rt(Msg::Leave);
         rt(Msg::ClipboardReq);
+        rt(Msg::ClipAck { id: 9, seq: 4 });
         rt(Msg::Nop);
         rt(Msg::Enter { display: 0, x: 1, y: 2 });
         rt(Msg::Ping { t_us: 5 });
