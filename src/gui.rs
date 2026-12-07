@@ -76,8 +76,12 @@ impl Form {
 }
 
 struct Drag {
+    /// The display grabbed (highlighted).
     key: (MachineId, u8),
-    /// Pointer offset from the display's top-left, layout units.
+    /// What moves: every display of that computer, or (Alt/Option held)
+    /// that display alone.
+    keys: Vec<(MachineId, u8)>,
+    /// Pointer offset from the moving group's top-left, layout units.
     grab: (f32, f32),
     place: std::collections::BTreeMap<(MachineId, u8), (i32, i32)>,
 }
@@ -148,6 +152,16 @@ fn set_autostart(_on: bool) -> bool {
     return crate::plat_win::set_autostart(_on);
     #[cfg(target_os = "macos")]
     return crate::plat_mac::set_autostart(_on);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    return false;
+}
+
+/// Alt (Option on a Mac) held right now.
+fn alt_down() -> bool {
+    #[cfg(windows)]
+    return unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState(0x12) } < 0;
+    #[cfg(target_os = "macos")]
+    return wind::current_mods().alt;
     #[cfg(not(any(windows, target_os = "macos")))]
     return false;
 }
@@ -498,7 +512,7 @@ fn paint(ui: &mut Ui, s: &mut Paint) -> Option<Click> {
 fn hint_for(sec: usize) -> &'static str {
     match sec {
         COMPUTERS => "The main computer's mouse and keyboard drive all the others.",
-        LAYOUT => "Drag displays to match your desk. Edges snap together.",
+        LAYOUT => "Drag a computer to any side of another. Hold Alt (Option) to move one display alone.",
         INPUT => "Ctrl+Alt+Home brings the pointer home · Ctrl+Alt+End jumps to the next computer",
         _ => "",
     }
@@ -683,7 +697,15 @@ fn layout_section(ui: &mut Ui, s: &mut Paint, tok: &Tok, click: &mut Option<Clic
     {
         let (lx, ly) = to_layout(p.x / k, p.y / k);
         if let Some(sc) = screens.iter().rev().find(|sc| sc.g.contains(lx as i32, ly as i32)) {
-            *s.drag = Some(Drag { key: (sc.machine, sc.index), grab: (lx - sc.g.x as f32, ly - sc.g.y as f32), place: sh.place.clone() });
+            let key = (sc.machine, sc.index);
+            let keys: Vec<(MachineId, u8)> = if alt_down() {
+                vec![key]
+            } else {
+                screens.iter().filter(|o| o.machine == sc.machine).map(|o| (o.machine, o.index)).collect()
+            };
+            let gx = screens.iter().filter(|o| keys.contains(&(o.machine, o.index))).map(|o| o.g.x).min().unwrap_or(sc.g.x);
+            let gy = screens.iter().filter(|o| keys.contains(&(o.machine, o.index))).map(|o| o.g.y).min().unwrap_or(sc.g.y);
+            *s.drag = Some(Drag { key, keys, grab: (lx - gx as f32, ly - gy as f32), place: sh.place.clone() });
         }
     }
     if let Some(d) = s.drag.as_mut() {
@@ -692,8 +714,16 @@ fn layout_section(ui: &mut Ui, s: &mut Paint, tok: &Tok, click: &mut Option<Clic
         let tol = (12.0 / scale).round() as i32;
         let mut tmp = sh.clone();
         tmp.place = d.place.clone();
-        let snapped = layout::snap(&tmp, d.key, nx, ny, tol);
-        d.place.insert(d.key, snapped);
+        let (gx, gy) = layout::snap_group(&tmp, &d.keys, nx, ny, tol);
+        // Move the group so its top-left lands on the snapped corner.
+        let cx = d.keys.iter().filter_map(|k| d.place.get(k)).map(|p| p.0).min().unwrap_or(gx);
+        let cy = d.keys.iter().filter_map(|k| d.place.get(k)).map(|p| p.1).min().unwrap_or(gy);
+        for k in &d.keys {
+            if let Some(p) = d.place.get_mut(k) {
+                p.0 += gx - cx;
+                p.1 += gy - cy;
+            }
+        }
         sh.place = d.place.clone();
         if ui.input.released.is_some() || !ui.input.held {
             let mut out = s.rt.shared();
@@ -712,12 +742,12 @@ fn layout_section(ui: &mut Ui, s: &mut Paint, tok: &Tok, click: &mut Option<Clic
 
     let screens = layout::screens(&sh);
     let me = s.rt.me();
-    let dragging = s.drag.as_ref().map(|d| d.key);
+    let dragging = s.drag.as_ref().map(|d| d.keys.clone());
     for sc in &screens {
         let (x, y) = to_px(sc.g.x as f32, sc.g.y as f32);
         let r = FRect { x: x + 1.0, y: y + 1.0, w: sc.g.w as f32 * scale - 2.0, h: sc.g.h as f32 * scale - 2.0 };
         let c = hex(PALETTE[machine_color(&sh, sc.machine)]);
-        let hot = dragging == Some((sc.machine, sc.index)) || (dragging.is_none() && r.x <= mouse.0 && mouse.0 < r.x + r.w && r.y <= mouse.1 && mouse.1 < r.y + r.h);
+        let hot = dragging.as_ref().is_some_and(|k| k.contains(&(sc.machine, sc.index))) || (dragging.is_none() && r.x <= mouse.0 && mouse.0 < r.x + r.w && r.y <= mouse.1 && mouse.1 < r.y + r.h);
         let fillc = if sc.online { c.fade(if hot { 0.42 } else { 0.28 }) } else { c.fade(0.10) };
         fill_round(ui, r, 6.0, fillc);
         stroke_round(ui, r, 6.0, if hot { 2.0 } else { 1.0 }, if sc.online { c } else { c.fade(0.4) });

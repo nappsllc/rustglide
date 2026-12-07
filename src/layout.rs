@@ -214,47 +214,85 @@ pub fn stack(s: &mut Shared, horizontal: bool) {
     }
 }
 
-/// Snap a display being dragged to `(x, y)` so its edges meet its
-/// neighbours' edges when within `tol`, and never overlap another
-/// display. Returns the position to use.
+/// Snap one display dragged to `x,y` (see [`snap_group`]).
 pub fn snap(s: &Shared, key: (MachineId, u8), x: i32, y: i32, tol: i32) -> (i32, i32) {
-    let Some(d) = s.machine(key.0).and_then(|m| m.displays.get(key.1 as usize)) else { return (x, y) };
-    let (w, h) = (d.w as i32, d.h as i32);
-    let others: Vec<Rect> = s
-        .place
-        .iter()
-        .filter(|(k, _)| **k != key)
-        .filter_map(|(&(id, i), &(ox, oy))| {
-            let od = s.machine(id)?.displays.get(i as usize)?;
-            Some(Rect { x: ox, y: oy, w: od.w as i32, h: od.h as i32 })
-        })
-        .collect();
-    let best = |cands: &mut dyn Iterator<Item = i32>, v: i32| cands.filter(|c| (c - v).abs() <= tol).min_by_key(|c| (c - v).abs());
-    let xs = others.iter().flat_map(|o| [o.right(), o.x - w, o.x, o.right() - w]).collect::<Vec<_>>();
-    let ys = others.iter().flat_map(|o| [o.bottom(), o.y - h, o.y, o.bottom() - h]).collect::<Vec<_>>();
-    let nx = best(&mut xs.iter().copied(), x).unwrap_or(x);
-    let ny = best(&mut ys.iter().copied(), y).unwrap_or(y);
-    let r = Rect { x: nx, y: ny, w, h };
-    if others.iter().any(|o| o.overlaps(&r)) {
-        // Push it out along the axis that needs the least movement.
-        let mut best_r = r;
-        let mut best_d = i32::MAX;
-        for o in &others {
-            if !o.overlaps(&r) {
-                continue;
-            }
-            for (cx, cy) in [(o.right(), ny), (o.x - w, ny), (nx, o.bottom()), (nx, o.y - h)] {
-                let c = Rect { x: cx, y: cy, w, h };
-                let dist = (cx - nx).abs() + (cy - ny).abs();
-                if dist < best_d && !others.iter().any(|q| q.overlaps(&c)) {
-                    best_d = dist;
-                    best_r = c;
-                }
-            }
-        }
-        return (best_r.x, best_r.y);
+    snap_group(s, &[key], x, y, tol)
+}
+
+/// The displays `keys` (placed as in `s`) dragged together so that their
+/// bounding box's top-left is at `x,y`: where to put that corner. Edges
+/// within `tol` snap to the other displays' edges, overlaps are pushed out
+/// along the shortest way, and a group dropped with a gap is pulled against
+/// the nearest display, so the pointer can always cross.
+pub fn snap_group(s: &Shared, keys: &[(MachineId, u8)], x: i32, y: i32, tol: i32) -> (i32, i32) {
+    let rect_of = |k: &(MachineId, u8)| -> Option<Rect> {
+        let (px, py) = *s.place.get(k)?;
+        let d = s.machine(k.0)?.displays.get(k.1 as usize)?;
+        Some(Rect { x: px, y: py, w: d.w as i32, h: d.h as i32 })
+    };
+    let mine: Vec<Rect> = keys.iter().filter_map(rect_of).collect();
+    let Some(bb) = bound(&mine) else { return (x, y) };
+    // Each display relative to the group's corner.
+    let rel: Vec<Rect> = mine.iter().map(|r| Rect { x: r.x - bb.x, y: r.y - bb.y, ..*r }).collect();
+    let others: Vec<Rect> = s.place.keys().filter(|k| !keys.contains(k)).filter_map(rect_of).collect();
+    if others.is_empty() {
+        return (x, y);
     }
-    (nx, ny)
+    let at = |gx: i32, gy: i32| rel.iter().map(move |r| Rect { x: gx + r.x, y: gy + r.y, ..*r });
+    let clash = |gx: i32, gy: i32| at(gx, gy).any(|r| others.iter().any(|o| o.overlaps(&r)));
+    let touches = |gx: i32, gy: i32| {
+        at(gx, gy).any(|r| {
+            others.iter().any(|o| {
+                let side = (r.x == o.right() || r.right() == o.x) && r.y < o.bottom() && o.y < r.bottom();
+                let top = (r.y == o.bottom() || r.bottom() == o.y) && r.x < o.right() && o.x < r.right();
+                side || top
+            })
+        })
+    };
+    // Corner candidates that put one of the group's edges on another's edge.
+    let mut xs = Vec::new();
+    let mut ys = Vec::new();
+    for r in &rel {
+        for o in &others {
+            xs.extend([o.right() - r.x, o.x - r.w - r.x, o.x - r.x, o.right() - r.w - r.x]);
+            ys.extend([o.bottom() - r.y, o.y - r.h - r.y, o.y - r.y, o.bottom() - r.h - r.y]);
+        }
+    }
+    let best = |c: &[i32], v: i32| c.iter().copied().filter(|c| (c - v).abs() <= tol).min_by_key(|c| (c - v).abs());
+    let nx = best(&xs, x).unwrap_or(x);
+    let ny = best(&ys, y).unwrap_or(y);
+    if !clash(nx, ny) && touches(nx, ny) {
+        return (nx, ny);
+    }
+    // Overlapping, or floating free: the nearest spot that touches another
+    // display without overlapping any. Candidates: flush against each
+    // other display's sides, sliding along that side.
+    let mut cands = Vec::new();
+    for r in &rel {
+        for o in &others {
+            let ylo = o.y - r.h + 1 - r.y;
+            let yhi = o.bottom() - 1 - r.y;
+            let xlo = o.x - r.w + 1 - r.x;
+            let xhi = o.right() - 1 - r.x;
+            let cy = ny.clamp(ylo, yhi);
+            let cx = nx.clamp(xlo, xhi);
+            cands.push((o.right() - r.x, cy));
+            cands.push((o.x - r.w - r.x, cy));
+            cands.push((cx, o.bottom() - r.y));
+            cands.push((cx, o.y - r.h - r.y));
+        }
+    }
+    let dist = |&(cx, cy): &(i32, i32)| (cx - nx) as i64 * (cx - nx) as i64 + (cy - ny) as i64 * (cy - ny) as i64;
+    cands.sort_by_key(dist);
+    cands.into_iter().find(|&(cx, cy)| !clash(cx, cy)).unwrap_or((nx, ny))
+}
+
+fn bound(r: &[Rect]) -> Option<Rect> {
+    let x = r.iter().map(|r| r.x).min()?;
+    let y = r.iter().map(|r| r.y).min()?;
+    let right = r.iter().map(|r| r.right()).max()?;
+    let bottom = r.iter().map(|r| r.bottom()).max()?;
+    Some(Rect { x, y, w: right - x, h: bottom - y })
 }
 
 /// Bounding box of every placed screen.
@@ -281,6 +319,24 @@ mod tests {
         s.machines.push(Machine { id: 2, name: "corp".into(), os: Os::Windows, displays: vec![disp(0, 0, 1920, 1080), disp(1920, 0, 1920, 1080)], online: true, rtt_us: 0, udp: true });
         place_missing(&mut s);
         s
+    }
+
+    #[test]
+    fn group_moves_anywhere_and_always_touches() {
+        let s = two();
+        let corp = [(2, 0), (2, 1)];
+        // Dropped far below with a gap: pulled up flush under main.
+        let (x, y) = snap_group(&s, &corp, 300, 3000, 10);
+        assert_eq!((x, y), (300, 1440));
+        // Dropped to the left, overlapping a bit: pushed flush left.
+        let (x, y) = snap_group(&s, &corp, -3800, 200, 10);
+        assert_eq!((x, y), (-3840, 200));
+        // Above, near the edge: snaps flush.
+        let (x, y) = snap_group(&s, &corp, 0, -1075, 10);
+        assert_eq!((x, y), (0, -1080));
+        // A single display of the group alone.
+        let (x, y) = snap(&s, (1, 0), 4480, 1085, 10);
+        assert_eq!((x, y), (4480, 1080));
     }
 
     #[test]

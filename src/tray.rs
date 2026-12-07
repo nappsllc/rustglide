@@ -227,6 +227,45 @@ mod tests {
         assert!(tf.chunks(4).all(|p| p[3] <= 115));
     }
 
+    /// Writes packaging/icons/smoothkvm.ico and smoothkvm.icns from
+    /// `icon_rgba` (run after changing the drawing:
+    /// `cargo test -- --ignored write_app_icons`).
+    #[test]
+    #[ignore = "regenerates the committed app icons"]
+    fn write_app_icons() {
+        let png = |n: u32| crate::pngfile::encode(n, n, crate::pngfile::Color::Rgba, &icon_rgba(n, true, false)).unwrap();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging").join("icons");
+        std::fs::create_dir_all(&dir).unwrap();
+        // ICO with PNG entries (Vista+).
+        let sizes = [16u32, 20, 24, 32, 40, 48, 64, 256];
+        let pngs: Vec<Vec<u8>> = sizes.iter().map(|&n| png(n)).collect();
+        let mut ico = vec![0, 0, 1, 0, sizes.len() as u8, 0];
+        let mut off = 6 + 16 * sizes.len() as u32;
+        for (n, p) in sizes.iter().zip(&pngs) {
+            let b = if *n >= 256 { 0 } else { *n as u8 };
+            ico.extend_from_slice(&[b, b, 0, 0, 1, 0, 32, 0]);
+            ico.extend_from_slice(&(p.len() as u32).to_le_bytes());
+            ico.extend_from_slice(&off.to_le_bytes());
+            off += p.len() as u32;
+        }
+        for p in &pngs {
+            ico.extend_from_slice(p);
+        }
+        std::fs::write(dir.join("smoothkvm.ico"), ico).unwrap();
+        // ICNS with PNG entries.
+        let mut body = Vec::new();
+        for (tag, n) in [(b"icp4", 16u32), (b"icp5", 32), (b"ic07", 128), (b"ic08", 256), (b"ic09", 512), (b"ic10", 1024)] {
+            let p = png(n);
+            body.extend_from_slice(tag);
+            body.extend_from_slice(&(p.len() as u32 + 8).to_be_bytes());
+            body.extend_from_slice(&p);
+        }
+        let mut icns = b"icns".to_vec();
+        icns.extend_from_slice(&(body.len() as u32 + 8).to_be_bytes());
+        icns.extend_from_slice(&body);
+        std::fs::write(dir.join("smoothkvm.icns"), icns).unwrap();
+    }
+
     #[test]
     fn status_line_is_first_and_follows_state() {
         set_state("Connected to 192.168.50.1", true);
