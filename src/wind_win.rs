@@ -565,8 +565,6 @@ pub fn retime(hwnd: HWND, ms: u64) {
     if hwnd.is_invalid() {
         return;
     }
-    #[cfg(test)]
-    tests::RETIMES.lock().unwrap_or_else(|e| e.into_inner()).push((hwnd.0 as isize, ms));
     unsafe {
         let _ = SetTimer(Some(hwnd), 1, ms as u32, None);
     }
@@ -589,10 +587,6 @@ unsafe extern "system" fn wndproc(
             return DefWindowProcW(hwnd, msg, wp, lp);
         }
         let drv = &mut **slot;
-        #[cfg(test)]
-        if msg == WM_ENTERSIZEMOVE {
-            tests::MOVE_SIZE_LOOPS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        }
         if let Some(r) = overlay_frame(hwnd, msg, wp, lp) {
             return r;
         }
