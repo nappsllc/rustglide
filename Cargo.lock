@@ -259,9 +259,18 @@ dependencies = [
  "chacha20poly1305",
  "getrandom",
  "hmac",
+ "rustglide_vcam",
  "sha2",
  "windows",
  "x25519-dalek",
+]
+
+[[package]]
+name = "rustglide_vcam"
+version = "0.1.0"
+dependencies = [
+ "windows",
+ "windows-core",
 ]
 
 [[package]]

@@ -19,6 +19,8 @@ mod proto;
 
 #[cfg(windows)]
 mod plat_win;
+#[cfg(windows)]
+mod camera_win;
 #[cfg(target_os = "macos")]
 mod plat_mac;
 
@@ -60,6 +62,18 @@ mod tray_mac;
 fn main() {
     #[cfg(windows)]
     plat_win::dpi_aware();
+    // Camera setup (elevated) and test: no window, no single-instance check.
+    #[cfg(windows)]
+    {
+        let args: Vec<String> = std::env::args().collect();
+        if let Some(i) = args.iter().position(|a| a == "--camera-setup") {
+            let install = args.get(i + 1).map(|s| s.as_str()) != Some("remove");
+            std::process::exit(camera_win::setup_elevated(install));
+        }
+        if args.iter().any(|a| a == "--camera-test") {
+            std::process::exit(camera_win::test());
+        }
+    }
     // Already running (maybe hidden in the tray): show that one instead.
     if !tray::first_instance() {
         std::process::exit(0);

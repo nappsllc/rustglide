@@ -75,6 +75,8 @@ Section "Rustglide (required)" SecMain
   !insertmacro StopRunning
   SetOutPath "$INSTDIR"
   File "..\..\target\release\${PRODUCT_EXE}"
+  ; Rustglide Camera's source (set up from the app, once, as admin).
+  File "..\..\target\release\rustglide_vcam.dll"
   File "..\..\README.md"
   File "..\..\NOTICE"
   File "..\..\LICENSE"
@@ -112,7 +114,14 @@ SectionEnd
 
 Section "Uninstall"
   !insertmacro StopRunning
+  ; Rustglide Camera: unregister it if it was set up (asks for admin).
+  SetShellVarContext all
+  ${If} ${FileExists} "$APPDATA\Rustglide\rustglide_vcam.dll"
+    ExecShellWait "runas" "$INSTDIR\${PRODUCT_EXE}" "--camera-setup remove" SW_HIDE
+  ${EndIf}
+  SetShellVarContext current
   Delete "$INSTDIR\${PRODUCT_EXE}"
+  Delete "$INSTDIR\rustglide_vcam.dll"
   Delete "$INSTDIR\README.md"
   Delete "$INSTDIR\NOTICE"
   Delete "$INSTDIR\LICENSE"
