@@ -464,6 +464,12 @@ fn paint(ui: &mut Ui, s: &mut Paint) -> Option<Click> {
     // Header: title, and the link state on the right.
     fill_rect(ui, FRect { x: RAIL_W, y: 0.0, w: w - RAIL_W, h: HDR_H }, tok.win);
     line(ui, RAIL_W, HDR_H - 1.0, w - RAIL_W, 1.0, tok.sep);
+    // Windows draws its title bar in our colour: a hairline under it keeps
+    // the caption apart from the page, rail included (macOS runs the page
+    // up under a transparent title bar instead).
+    if !cfg!(target_os = "macos") {
+        line(ui, 0.0, 0.0, w, 1.0, tok.sep);
+    }
     label(ui, 14.0, SECTIONS[sec].1, RAIL_W + PAD_X, HDR_H / 2.0, tok.tx, true);
     let (state, good) = link_state(s.rt);
     let tw = ui.text_w(11.5, &state);
