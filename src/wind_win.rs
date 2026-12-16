@@ -1301,7 +1301,30 @@ pub fn raise(hwnd: HWND) {
         if IsIconic(hwnd).as_bool() {
             let _ = ShowWindow(hwnd, SW_RESTORE);
         }
+        bring_to_front(hwnd);
+    }
+}
+
+/// In front of every other window and focused. Windows refuses
+/// `SetForegroundWindow` to a process the user is not using (only the
+/// taskbar button flashes), so the window is lifted topmost and back,
+/// which puts it on top either way, and the foreground is asked for while
+/// attached to the current foreground thread's input.
+fn bring_to_front(hwnd: HWND) {
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    unsafe {
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW;
+        let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+        let _ = SetWindowPos(hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
+        let fg = GetForegroundWindow();
+        let fg_thread = GetWindowThreadProcessId(fg, None);
+        let me = GetCurrentThreadId();
+        let attached = fg_thread != 0 && fg_thread != me && AttachThreadInput(me, fg_thread, true).as_bool();
+        let _ = BringWindowToTop(hwnd);
         let _ = SetForegroundWindow(hwnd);
+        if attached {
+            let _ = AttachThreadInput(me, fg_thread, false);
+        }
     }
 }
 
@@ -1399,7 +1422,7 @@ unsafe fn window_loop(spec: &WindowSpec, drv: &mut dyn Driver) -> anyhow::Result
                 let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             } else {
                 let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
-                let _ = SetForegroundWindow(hwnd);
+                bring_to_front(hwnd);
             }
             let _ = UpdateWindow(hwnd);
         }

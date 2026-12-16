@@ -31,12 +31,13 @@ const PAD_X: f32 = 22.0;
 const ROW_H: f32 = 44.0;
 const CTL: f32 = 28.0;
 
-const CONNECTION: usize = 0;
-const COMPUTERS: usize = 1;
-const LAYOUT: usize = 2;
+// Layout first: it is what the window opens on.
+const LAYOUT: usize = 0;
+const CONNECTION: usize = 1;
+const COMPUTERS: usize = 2;
 const INPUT: usize = 3;
 const ABOUT: usize = 4;
-const SECTIONS: [(&str, &str); 5] = [("link", "Connection"), ("monitor", "Computers"), ("grid", "Layout"), ("set-keyboard", "Mouse & keyboard"), ("info", "General")];
+const SECTIONS: [(&str, &str); 5] = [("grid", "Layout"), ("link", "Connection"), ("monitor", "Computers"), ("set-keyboard", "Mouse & keyboard"), ("info", "General")];
 const RAIL: RailStyle<'static> = RailStyle { item: 30.0, pitch: 32.0, groups: &[] };
 
 /// Machine colours on the layout canvas.
@@ -125,7 +126,7 @@ pub fn run(rt: Arc<Runtime>, hidden: bool) -> anyhow::Result<()> {
         focus: FocusState::default(),
         top: 0,
         sized_for: 0.0,
-        section: CONNECTION,
+        section: LAYOUT,
         seen_gen: 0,
         drag: None,
         toast: None,
@@ -1031,7 +1032,7 @@ mod preview {
 
     #[test]
     fn render_sections() {
-        for (i, n) in ["connection", "computers", "layout", "input", "about"].iter().enumerate() {
+        for (i, n) in ["layout", "connection", "computers", "input", "about"].iter().enumerate() {
             shot("dark", i, n);
         }
         shot("light", LAYOUT, "layout-light");
