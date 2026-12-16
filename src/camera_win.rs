@@ -3,8 +3,10 @@
 //!
 //! The camera's media source is `rustglide_vcam.dll`, loaded by Windows'
 //! Frame Server. It must be registered machine-wide and sit where that
-//! service can read it, so setup copies it to
-//! `%ProgramData%\Rustglide\` and registers it there, elevated.
+//! service can read it and only admins can change it, so setup copies it
+//! to `%ProgramFiles%\Rustglide\` and registers it there, elevated.
+//! (Not ProgramData: any user may create folders there, and could swap
+//! the DLL a service loads.)
 
 use std::path::PathBuf;
 use windows::Win32::Media::MediaFoundation::*;
@@ -12,9 +14,9 @@ use windows::core::{HSTRING, PCWSTR};
 
 pub const DLL: &str = "rustglide_vcam.dll";
 
-/// Where setup puts the DLL (readable by Frame Server).
+/// Where setup puts the DLL (readable by Frame Server, admin-only writes).
 fn installed_dll() -> Option<PathBuf> {
-    std::env::var_os("ProgramData").map(|p| PathBuf::from(p).join("Rustglide").join(DLL))
+    std::env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("Rustglide").join(DLL))
 }
 
 /// The DLL next to the exe (what setup copies).
@@ -108,6 +110,10 @@ pub fn setup_elevated(install: bool) -> i32 {
     } else {
         let _ = std::process::Command::new(&regsvr).arg("/s").arg("/u").arg(&dst).status();
         let _ = std::fs::remove_file(&dst);
+        let _ = std::fs::remove_file(dst.with_extension("dll.old"));
+        if let Some(d) = dst.parent() {
+            let _ = std::fs::remove_dir(d);
+        }
         0
     }
 }
