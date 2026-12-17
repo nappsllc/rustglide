@@ -80,9 +80,10 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      # Not "assets": the checkout has its own assets/ folder (fonts).
       - uses: actions/download-artifact@v4
         with:
-          path: assets
+          path: release-assets
           merge-multiple: true
       - name: Publish release
         env:
@@ -93,8 +94,8 @@ jobs:
           V="${TAG#v}"
           CARGO_V=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           if [ "$V" != "$CARGO_V" ]; then echo "tag $TAG does not match Cargo.toml version $CARGO_V"; exit 1; fi
-          mv assets/rustglide.exe "assets/Rustglide-$V-windows-x64-portable.exe"
-          ls -l assets
+          mv release-assets/rustglide.exe "release-assets/Rustglide-$V-windows-x64-portable.exe"
+          ls -l release-assets
           cat > notes.md <<NOTES
           ## Rustglide $V
 
@@ -108,4 +109,4 @@ jobs:
           Then allow it under System Settings → Privacy & Security → Accessibility.
           NOTES
           sed -i 's/^          //' notes.md
-          gh release create "$TAG" assets/* --title "Rustglide $V" --notes-file notes.md --verify-tag
+          gh release create "$TAG" release-assets/* --title "Rustglide $V" --notes-file notes.md --verify-tag
