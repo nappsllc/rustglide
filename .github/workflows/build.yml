@@ -3,6 +3,8 @@ name: build
 on:
   push:
     branches: [main]
+    # A tag like v0.1.0 also publishes a GitHub release (see `release`).
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -61,9 +63,49 @@ jobs:
             target/aarch64-apple-darwin/release/rustglide target/x86_64-apple-darwin/release/rustglide
           sed "s/VERSION/$V/g" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
           codesign --force --deep --sign - "$APP"
-          cd dist && ditto -c -k --keepParent Rustglide.app Rustglide-macos.zip
-          ls -l Rustglide-macos.zip
+          cd dist && ditto -c -k --keepParent Rustglide.app "Rustglide-$V-macos.zip"
+          ls -l "Rustglide-$V-macos.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: Rustglide-macos
-          path: dist/Rustglide-macos.zip
+          path: dist/Rustglide-*-macos.zip
+
+  # On a version tag: a GitHub release with the Windows installer, the
+  # portable exe and the macOS app.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          TAG="${GITHUB_REF_NAME}"
+          V="${TAG#v}"
+          CARGO_V=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          if [ "$V" != "$CARGO_V" ]; then echo "tag $TAG does not match Cargo.toml version $CARGO_V"; exit 1; fi
+          mv assets/rustglide.exe "assets/Rustglide-$V-windows-x64-portable.exe"
+          ls -l assets
+          cat > notes.md <<NOTES
+          ## Rustglide $V
+
+          One keyboard and mouse across Windows and Mac computers, over Ethernet or Wi-Fi.
+
+          **Windows:** run \`Rustglide-$V-setup.exe\` (installs for your user only, no admin rights needed).
+          Or run the portable \`Rustglide-$V-windows-x64-portable.exe\` without installing.
+
+          **macOS:** unzip \`Rustglide-$V-macos.zip\` and move Rustglide.app to Applications.
+          It is not notarized yet: the first time, right-click the app and choose **Open**.
+          Then allow it under System Settings → Privacy & Security → Accessibility.
+          NOTES
+          sed -i 's/^          //' notes.md
+          gh release create "$TAG" assets/* --title "Rustglide $V" --notes-file notes.md --verify-tag
