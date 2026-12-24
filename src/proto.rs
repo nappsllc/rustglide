@@ -56,7 +56,7 @@ impl Os {
         match self {
             Os::Windows => "Windows",
             Os::Mac => "macOS",
-            Os::Other => "Other",
+            Os::Other => "Linux",
         }
     }
 }

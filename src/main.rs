@@ -1,4 +1,4 @@
-//! Rustglide: one keyboard and mouse across Windows and macOS machines.
+//! Rustglide: one keyboard and mouse across Windows, macOS and Linux machines.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 #[macro_use]
@@ -23,6 +23,24 @@ mod plat_win;
 mod camera_win;
 #[cfg(target_os = "macos")]
 mod plat_mac;
+#[cfg(target_os = "linux")]
+mod clip_linux;
+#[cfg(target_os = "linux")]
+mod dbus;
+#[cfg(target_os = "linux")]
+mod plat_linux;
+#[cfg(target_os = "linux")]
+mod portal;
+#[cfg(target_os = "linux")]
+mod sni;
+#[cfg(target_os = "linux")]
+mod wl;
+#[cfg(target_os = "linux")]
+mod wl_input;
+#[cfg(target_os = "linux")]
+mod x11;
+#[cfg(target_os = "linux")]
+mod x11_input;
 
 // The window kit lifted from Rustshot, and the platform layers.
 mod anim;
@@ -57,8 +75,9 @@ mod tray;
 mod tray_win;
 #[cfg(target_os = "macos")]
 mod tray_mac;
+#[cfg(target_os = "linux")]
+mod tray_linux;
 
-#[cfg(any(windows, target_os = "macos"))]
 fn main() {
     #[cfg(windows)]
     plat_win::dpi_aware();
@@ -93,9 +112,4 @@ fn main() {
     // Leaving: never strand the pointer on another computer.
     rt.engine.lock().unwrap().go_home(None);
     std::process::exit(0);
-}
-
-#[cfg(not(any(windows, target_os = "macos")))]
-fn main() {
-    eprintln!("Rustglide runs on Windows and macOS.");
 }

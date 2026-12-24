@@ -21,6 +21,12 @@ use std::sync::Arc;
 pub trait Platform: Send {
     /// Where the local pointer is.
     fn cursor(&mut self) -> (i32, i32);
+    /// The pointer is about to leave for another machine: get hold of the
+    /// local input. `false`: not possible now (Linux: another program has
+    /// the mouse or keyboard grabbed), so the pointer stays.
+    fn take_over(&mut self) -> bool {
+        true
+    }
     /// Put the local pointer at (x, y) without generating input.
     fn warp(&mut self, x: i32, y: i32);
     /// Hide the local pointer (and freeze it where it is).
@@ -200,6 +206,9 @@ impl Engine {
                 if !self.local_buttons.is_empty() {
                     return false; // no crossing in the middle of a drag
                 }
+                if !self.plat.take_over() {
+                    return false;
+                }
                 let target = self.screens[i].machine;
                 self.exit = (x, y);
                 let park = self.park_point();
@@ -333,6 +342,9 @@ impl Engine {
         }
         match self.mode.clone() {
             Mode::Local => {
+                if !self.plat.take_over() {
+                    return;
+                }
                 self.exit = self.plat.cursor();
                 let park = self.park_point();
                 self.plat.warp(park.0, park.1);
@@ -399,6 +411,34 @@ impl Engine {
         }
         self.send(machine, &Msg::Key { usage: u, down }, false);
         true
+    }
+
+    /// A held key repeats, for platforms whose capture reports only the
+    /// press and the release. `false`: it is not held on a remote machine.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub fn repeat_key(&mut self, usage: u16) -> bool {
+        self.held.contains(&usage) && !self.eaten.contains(&usage) && self.remote() && {
+            let n = self.sent_keys.len();
+            self.on_local_key(usage, true);
+            // Not sent before (its press went elsewhere): it would be new there.
+            self.sent_keys.len() == n
+        }
+    }
+
+    /// Everywhere the pointer can leave this machine (none unless it is the
+    /// main one).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub fn borders(&self) -> Vec<layout::Border> {
+        if self.is_main() { layout::borders(&self.screens, self.me, self.shared.corner_px.into()) } else { Vec::new() }
+    }
+
+    /// Forget which keys and buttons are down here, for platforms that see
+    /// them only while the pointer is away (Wayland).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub fn forget_held(&mut self) {
+        self.held.clear();
+        self.eaten.clear();
+        self.local_buttons.clear();
     }
 
     /// Ctrl+Alt+Home: pointer home. Ctrl+Alt+End: next machine.

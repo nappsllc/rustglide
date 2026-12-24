@@ -51,7 +51,7 @@ impl Screen {
     }
 }
 
-fn os_rect(d: &Display) -> Rect {
+pub fn os_rect(d: &Display) -> Rect {
     Rect { x: d.x, y: d.y, w: d.w as i32, h: d.h as i32 }
 }
 
@@ -193,6 +193,57 @@ pub fn crossing(screens: &[Screen], me: MachineId, x: i32, y: i32, corner: i32) 
         }
     }
     None
+}
+
+/// A stretch of an edge of one of `me`'s screens with another online
+/// machine's screen right past it: the pointer crosses there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Border {
+    /// Left/right edge (a vertical line) or top/bottom.
+    pub vertical: bool,
+    /// The line on `me`'s own desktop: x (vertical) or y, the first pixel
+    /// past a right or bottom edge, the first pixel of a left or top one.
+    pub at: i32,
+    /// First and last pixel along the line.
+    pub from: i32,
+    pub to: i32,
+}
+
+/// Everywhere [`crossing`] lets the pointer leave `me`'s screens, for
+/// platforms that watch edges for us (Wayland's pointer barriers).
+/// `corner`: pixels kept clear at each end of a screen's edge.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn borders(screens: &[Screen], me: MachineId, corner: i32) -> Vec<Border> {
+    let mut out: Vec<Border> = Vec::new();
+    for s in screens.iter().filter(|s| s.machine == me) {
+        for o in screens.iter().filter(|o| o.machine != me && o.online) {
+            let (g, h) = (s.g, o.g);
+            let v = (g.y.max(h.y).max(g.y + corner), (g.bottom().min(h.bottom()) - 1).min(g.bottom() - 1 - corner));
+            let z = (g.x.max(h.x).max(g.x + corner), (g.right().min(h.right()) - 1).min(g.right() - 1 - corner));
+            let (dx, dy) = (s.os.x - g.x, s.os.y - g.y);
+            let mut add = |vertical: bool, at: i32, (from, to): (i32, i32), d: i32| {
+                if to > from {
+                    out.push(Border { vertical, at, from: from + d, to: to + d });
+                }
+            };
+            // A screen under two others' overlap still gets one line each:
+            // `crossing` decides where the pointer lands.
+            if h.x <= g.right() && g.right() < h.right() {
+                add(true, s.os.right(), v, dy);
+            }
+            if h.x < g.x && g.x <= h.right() {
+                add(true, s.os.x, v, dy);
+            }
+            if h.y <= g.bottom() && g.bottom() < h.bottom() {
+                add(false, s.os.bottom(), z, dx);
+            }
+            if h.y < g.y && g.y <= h.bottom() {
+                add(false, s.os.y, z, dx);
+            }
+        }
+    }
+    out.dedup();
+    out
 }
 
 /// Arrange every display in one row (`horizontal`) or one column, in the
@@ -361,6 +412,33 @@ mod tests {
         assert!(crossing(&sc, 1, 2559, 3, 10).is_none());
         // Pointer reported past the edge still counts.
         assert!(crossing(&sc, 1, 2600, 500, 0).is_some());
+    }
+
+    /// The borders are exactly where `crossing` crosses.
+    #[test]
+    fn borders_match_crossing() {
+        let mut s = two();
+        // main's desktop does not start at 0 and corp hangs lower, to its
+        // right; a third machine is above, wider than main.
+        s.machines[0].displays[0].x = 100;
+        s.place.insert((2, 0), (2560, 700));
+        s.machines.push(Machine { id: 3, name: "top".into(), os: Os::Mac, displays: vec![disp(0, 0, 3000, 900)], online: true, rtt_us: 0, udp: true });
+        s.place.insert((3, 0), (-200, -900));
+        for corner in [0, 12] {
+            let sc = screens(&s);
+            let b = borders(&sc, 1, corner);
+            let hit = |vertical, at, p| b.iter().any(|b| b.vertical == vertical && b.at == at && (b.from..=b.to).contains(&p));
+            for y in 1..1439 {
+                assert_eq!(hit(true, 2660, y), crossing(&sc, 1, 2659, y, corner).is_some(), "right, y {y}");
+                assert_eq!(hit(true, 100, y), crossing(&sc, 1, 100, y, corner).is_some(), "left, y {y}");
+            }
+            for x in 101..2659 {
+                assert_eq!(hit(false, 0, x), crossing(&sc, 1, x, 0, corner).is_some(), "top, x {x}");
+                assert_eq!(hit(false, 1440, x), crossing(&sc, 1, x, 1439, corner).is_some(), "bottom, x {x}");
+            }
+        }
+        s.machines[1].online = false;
+        assert!(borders(&screens(&s), 1, 0).iter().all(|b| !b.vertical));
     }
 
     #[test]

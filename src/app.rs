@@ -31,8 +31,8 @@ fn platform() -> Box<dyn Platform> {
     return Box::new(crate::plat_win::Win::new());
     #[cfg(target_os = "macos")]
     return Box::new(crate::plat_mac::Mac::new());
-    #[cfg(not(any(windows, target_os = "macos")))]
-    return Box::new(NoPlatform);
+    #[cfg(target_os = "linux")]
+    return crate::plat_linux::platform();
 }
 
 pub fn displays() -> Vec<Display> {
@@ -40,25 +40,8 @@ pub fn displays() -> Vec<Display> {
     return crate::plat_win::displays();
     #[cfg(target_os = "macos")]
     return crate::plat_mac::displays();
-    #[cfg(not(any(windows, target_os = "macos")))]
-    return vec![Display { x: 0, y: 0, w: 1920, h: 1080, primary: true, name: "Display".into() }];
-}
-
-#[cfg(not(any(windows, target_os = "macos")))]
-struct NoPlatform;
-
-#[cfg(not(any(windows, target_os = "macos")))]
-impl Platform for NoPlatform {
-    fn cursor(&mut self) -> (i32, i32) {
-        (0, 0)
-    }
-    fn warp(&mut self, _: i32, _: i32) {}
-    fn hide(&mut self) {}
-    fn show(&mut self) {}
-    fn inject_move(&mut self, _: i32, _: i32) {}
-    fn inject_button(&mut self, _: proto::Button, _: bool) {}
-    fn inject_wheel(&mut self, _: i32, _: i32) {}
-    fn inject_key(&mut self, _: u16, _: bool) {}
+    #[cfg(target_os = "linux")]
+    return crate::plat_linux::displays();
 }
 
 impl Runtime {
@@ -97,6 +80,8 @@ impl Runtime {
         crate::plat_win::start_capture(engine.clone());
         #[cfg(target_os = "macos")]
         crate::plat_mac::start_capture(engine.clone());
+        #[cfg(target_os = "linux")]
+        crate::plat_linux::start_capture(engine.clone());
         // Clipboard worker.
         {
             let out = out.clone();
@@ -450,37 +435,28 @@ fn clip_dir() -> std::path::PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from);
     #[cfg(target_os = "macos")]
     let base = std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join("Library").join("Caches"));
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let base: Option<std::path::PathBuf> = None;
-    base.unwrap_or_else(std::env::temp_dir).join("Rustglide").join("Clipboard")
+    #[cfg(target_os = "linux")]
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .filter(|d| !d.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cache")));
+    base.unwrap_or_else(std::env::temp_dir).join(if cfg!(target_os = "linux") { "rustglide" } else { "Rustglide" }).join("Clipboard")
 }
 
 fn clip_get() -> Option<crate::clipdata::Clip> {
-    #[cfg(any(windows, target_os = "macos"))]
-    return crate::clip::get();
-    #[cfg(not(any(windows, target_os = "macos")))]
-    return None;
+    crate::clip::get()
 }
 
-fn clip_set_text(_t: &str) -> bool {
-    #[cfg(any(windows, target_os = "macos"))]
-    return crate::clip::copy_text_to_clipboard(_t).is_ok();
-    #[cfg(not(any(windows, target_os = "macos")))]
-    return false;
+fn clip_set_text(t: &str) -> bool {
+    crate::clip::copy_text_to_clipboard(t).is_ok()
 }
 
-fn clip_set_png(_png: &[u8]) -> bool {
-    #[cfg(any(windows, target_os = "macos"))]
-    return crate::clip::set_png(_png).is_ok();
-    #[cfg(not(any(windows, target_os = "macos")))]
-    return false;
+fn clip_set_png(png: &[u8]) -> bool {
+    crate::clip::set_png(png).is_ok()
 }
 
-fn clip_set_files(_paths: &[std::path::PathBuf]) -> bool {
-    #[cfg(any(windows, target_os = "macos"))]
-    return crate::clip::set_files(_paths).is_ok();
-    #[cfg(not(any(windows, target_os = "macos")))]
-    return false;
+fn clip_set_files(paths: &[std::path::PathBuf]) -> bool {
+    crate::clip::set_files(paths).is_ok()
 }
 
 /// Input replay is latency-bound: run its thread ahead of ordinary work.
