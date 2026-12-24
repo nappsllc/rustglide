@@ -510,7 +510,7 @@ pub mod key {
 #[path = "wind_win.rs"]
 mod imp;
 #[cfg(target_os = "linux")]
-#[path = "wind_stub.rs"]
+#[path = "wind_linux.rs"]
 mod imp;
 #[cfg(target_os = "macos")]
 #[path = "wind_macos.rs"]

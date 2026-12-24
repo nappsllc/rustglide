@@ -7,7 +7,7 @@ name = "rustglide"
 version = "0.1.0"
 edition = "2024"
 license = "Apache-2.0"
-description = "Share one keyboard and mouse across Windows and macOS machines over Ethernet or Wi-Fi"
+description = "Share one keyboard and mouse across Windows, macOS and Linux machines over Ethernet or Wi-Fi"
 
 [dependencies]
 anyhow = "1"
@@ -19,6 +19,15 @@ getrandom = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ab_glyph = "0.2"
+# X11 without Xlib: input (XInput2, XTEST, grabs), monitors, the clipboard.
+x11rb = { version = "0.13", features = ["randr", "xfixes", "xinput", "xkb", "xtest"] }
+# libei's protocol (Wayland input through the desktop portals).
+reis = "0.7"
+enumflags2 = "0.7"
+# Wayland: the display list and KDE's clipboard.
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 
 [build-dependencies]
 ab_glyph = "0.2"

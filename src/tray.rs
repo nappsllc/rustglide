@@ -197,12 +197,8 @@ pub fn icon_rgba(n: u32, connected: bool, template: bool) -> Vec<u8> {
 use crate::tray_win as imp;
 #[cfg(target_os = "macos")]
 use crate::tray_mac as imp;
-#[cfg(not(any(windows, target_os = "macos")))]
-mod imp {
-    pub fn start() {}
-    pub fn stop() {}
-    pub fn refresh(_icon: bool) {}
-}
+#[cfg(target_os = "linux")]
+use crate::tray_linux as imp;
 
 #[cfg(test)]
 mod tests {
@@ -270,6 +266,18 @@ mod tests {
         icns.extend_from_slice(&(body.len() as u32 + 8).to_be_bytes());
         icns.extend_from_slice(&body);
         std::fs::write(dir.join("rustglide.icns"), icns).unwrap();
+    }
+
+    /// Writes the Linux icons, packaging/icons/rustglide-<n>.png
+    /// (`cargo test -- --ignored write_linux_icons`).
+    #[test]
+    #[ignore = "regenerates the committed app icons"]
+    fn write_linux_icons() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging").join("icons");
+        for n in [48u32, 128, 256, 512] {
+            let png = crate::pngfile::encode(n, n, crate::pngfile::Color::Rgba, &icon_rgba(n, true, false)).unwrap();
+            std::fs::write(dir.join(format!("rustglide-{n}.png")), png).unwrap();
+        }
     }
 
     #[test]

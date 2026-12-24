@@ -74,6 +74,29 @@ pub const MAC: &[(u16, u16)] = &[
     (0x3A, 0x7A), (0x50, 0x7B), (0x4F, 0x7C), (0x51, 0x7D), (0x52, 0x7E),
 ];
 
+/// (HID usage, Linux evdev key code `KEY_*`; an X11 keycode is 8 more).
+#[rustfmt::skip]
+pub const LINUX: &[(u16, u16)] = &[
+    (0x04, 30), (0x05, 48), (0x06, 46), (0x07, 32), (0x08, 18), (0x09, 33), (0x0A, 34), (0x0B, 35), (0x0C, 23),
+    (0x0D, 36), (0x0E, 37), (0x0F, 38), (0x10, 50), (0x11, 49), (0x12, 24), (0x13, 25), (0x14, 16), (0x15, 19),
+    (0x16, 31), (0x17, 20), (0x18, 22), (0x19, 47), (0x1A, 17), (0x1B, 45), (0x1C, 21), (0x1D, 44),
+    (0x1E, 2), (0x1F, 3), (0x20, 4), (0x21, 5), (0x22, 6), (0x23, 7), (0x24, 8), (0x25, 9), (0x26, 10), (0x27, 11),
+    (0x28, 28), (0x29, 1), (0x2A, 14), (0x2B, 15), (0x2C, 57), (0x2D, 12), (0x2E, 13), (0x2F, 26), (0x30, 27),
+    (0x31, 43), (0x33, 39), (0x34, 40), (0x35, 41), (0x36, 51), (0x37, 52), (0x38, 53), (0x39, 58),
+    (0x3A, 59), (0x3B, 60), (0x3C, 61), (0x3D, 62), (0x3E, 63), (0x3F, 64), (0x40, 65), (0x41, 66), (0x42, 67),
+    (0x43, 68), (0x44, 87), (0x45, 88),
+    (PRINT, 99), (SCROLL_LOCK, 70), (PAUSE, 119), (0x49, 110), (HOME, 102), (0x4B, 104), (0x4C, 111), (0x4D, 107),
+    (0x4E, 109), (0x4F, 106), (0x50, 105), (0x51, 108), (0x52, 103),
+    (NUM_LOCK, 69), (0x54, 98), (0x55, 55), (0x56, 74), (0x57, 78), (0x58, 96), (0x59, 79), (0x5A, 80), (0x5B, 81),
+    (0x5C, 75), (0x5D, 76), (0x5E, 77), (0x5F, 71), (0x60, 72), (0x61, 73), (0x62, 82), (0x63, 83),
+    (0x64, 86), (0x65, 127), (0x67, 117),
+    (0x68, 183), (0x69, 184), (0x6A, 185), (0x6B, 186), (0x6C, 187), (0x6D, 188), (0x6E, 189), (0x6F, 190),
+    (0x70, 191), (0x71, 192), (0x72, 193), (0x73, 194),
+    (0x7F, 113), (0x80, 115), (0x81, 114), (0x87, 89), (0x89, 124), (0x90, 122), (0x91, 123),
+    (L_CTRL, 29), (L_SHIFT, 42), (L_ALT, 56), (L_GUI, 125), (R_CTRL, 97), (R_SHIFT, 54), (R_ALT, 100), (R_GUI, 126),
+    (MEDIA_PLAY, 164), (MEDIA_NEXT, 163), (MEDIA_PREV, 165), (MEDIA_STOP, 166),
+];
+
 /// Keys a Mac has no key for land on the key Macs use for them.
 const MAC_ALIAS: &[(u16, u16)] = &[(PRINT, F13), (SCROLL_LOCK, F14), (PAUSE, F15)];
 
@@ -105,6 +128,16 @@ pub fn to_mac(usage: u16) -> Option<u16> {
     find(MAC, usage).or_else(|| find(MAC, find(MAC_ALIAS, usage)?))
 }
 
+/// evdev key code → usage.
+pub fn from_linux(code: u16) -> Option<u16> {
+    rfind(LINUX, code)
+}
+
+/// Usage → evdev key code.
+pub fn to_linux(usage: u16) -> Option<u16> {
+    find(LINUX, usage)
+}
+
 pub fn is_modifier(u: u16) -> bool {
     (L_CTRL..=R_GUI).contains(&u)
 }
@@ -126,7 +159,7 @@ mod tests {
 
     #[test]
     fn tables_are_one_to_one() {
-        for t in [WIN, MAC] {
+        for t in [WIN, MAC, LINUX] {
             for (i, a) in t.iter().enumerate() {
                 for b in &t[i + 1..] {
                     assert_ne!(a.0, b.0, "usage {:#x} twice", a.0);
@@ -144,6 +177,10 @@ mod tests {
         assert_eq!(from_win(0x36, true), Some(R_SHIFT));
         assert_eq!(from_mac(0x00), Some(0x04));
         assert_eq!(to_mac(PRINT), Some(0x69));
+        // Every key Windows can send has a Linux key.
+        for (u, _) in WIN {
+            assert_eq!(from_linux(to_linux(*u).unwrap_or_else(|| panic!("usage {u:#x}"))), Some(*u));
+        }
         // Every letter and digit maps both ways on both systems.
         for u in 0x04..=0x27u16 {
             let (s, e) = to_win(u).unwrap();

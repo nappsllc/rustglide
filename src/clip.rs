@@ -1,6 +1,7 @@
 //! Plain-text clipboard (lifted from Rustshot's export backends).
 #[cfg(windows)] pub use win::*;
 #[cfg(target_os = "macos")] pub use mac::*;
+#[cfg(target_os = "linux")] pub use crate::clip_linux::{clipboard_text, copy_text_to_clipboard, get, set_files, set_png};
 
 #[cfg(windows)]
 mod win {
@@ -466,13 +467,4 @@ pub fn set_files(paths: &[PathBuf]) -> Result<()> {
     Ok(())
 }
 
-}
-
-#[cfg(not(any(windows, target_os = "macos")))]
-pub fn copy_text_to_clipboard(_: &str) -> anyhow::Result<()> {
-    Ok(())
-}
-#[cfg(not(any(windows, target_os = "macos")))]
-pub fn clipboard_text() -> Option<String> {
-    None
 }

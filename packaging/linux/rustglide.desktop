@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Rustglide
+GenericName=Mouse and Keyboard Sharing
+Comment=Share one keyboard and mouse between computers
+Exec=rustglide
+Icon=rustglide
+Terminal=false
+Categories=Utility;
+Keywords=kvm;mouse;keyboard;share;clipboard;
+StartupNotify=false
+StartupWMClass=rustglide

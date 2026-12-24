@@ -144,8 +144,8 @@ fn autostart_enabled() -> bool {
     return crate::plat_win::autostart_enabled();
     #[cfg(target_os = "macos")]
     return crate::plat_mac::autostart_enabled();
-    #[cfg(not(any(windows, target_os = "macos")))]
-    return false;
+    #[cfg(target_os = "linux")]
+    return crate::plat_linux::autostart_enabled();
 }
 
 fn set_autostart(_on: bool) -> bool {
@@ -153,18 +153,16 @@ fn set_autostart(_on: bool) -> bool {
     return crate::plat_win::set_autostart(_on);
     #[cfg(target_os = "macos")]
     return crate::plat_mac::set_autostart(_on);
-    #[cfg(not(any(windows, target_os = "macos")))]
-    return false;
+    #[cfg(target_os = "linux")]
+    return crate::plat_linux::set_autostart(_on);
 }
 
 /// Alt (Option on a Mac) held right now.
 fn alt_down() -> bool {
     #[cfg(windows)]
     return unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState(0x12) } < 0;
-    #[cfg(target_os = "macos")]
+    #[cfg(not(windows))]
     return wind::current_mods().alt;
-    #[cfg(not(any(windows, target_os = "macos")))]
-    return false;
 }
 
 /// Close hides the window: Rustglide keeps running from the tray. On
@@ -181,12 +179,12 @@ fn hide_window(h: Hwnd) {
         let _: () = wind::msg1(h.0 as *mut c_void, wind::objc_sel(c"orderOut:"), core::ptr::null_mut::<c_void>());
         set_dock(false);
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let _ = h;
+    #[cfg(target_os = "linux")]
+    wind::hide(h);
 }
 
 fn show_window(h: Hwnd) {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     wind::raise(h);
     #[cfg(target_os = "macos")]
     unsafe {
@@ -198,8 +196,6 @@ fn show_window(h: Hwnd) {
         let _: () = wind::msg1(app, wind::objc_sel(c"activateIgnoringOtherApps:"), 1i8);
         let _: () = wind::msg1(win, wind::objc_sel(c"makeKeyAndOrderFront:"), core::ptr::null_mut::<c_void>());
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let _ = h;
 }
 
 /// Regular (Dock icon) while the window shows, accessory (menu bar only) while hidden.
@@ -402,6 +398,8 @@ impl Window {
                     crate::plat_mac::trusted(true);
                     crate::plat_mac::open_accessibility_settings();
                 }
+                #[cfg(target_os = "linux")]
+                crate::wl_input::ask_again();
             }
         }
     }
@@ -848,7 +846,7 @@ fn about(ui: &mut Ui, s: &mut Paint, tok: &Tok, click: &mut Option<Click>) {
         s.rt.set_config(cfg);
     }
     ui.sec("Rustglide", tok);
-    row(ui, tok, &format!("Version {}", env!("CARGO_PKG_VERSION")), Some("One keyboard and mouse for every Windows and Mac computer on your desk. Open source, Apache License 2.0."), 62.0, |_| {});
+    row(ui, tok, &format!("Version {}", env!("CARGO_PKG_VERSION")), Some("One keyboard and mouse for every Windows, Mac and Linux computer on your desk. Open source, Apache License 2.0."), 62.0, |_| {});
     #[cfg(target_os = "macos")]
     {
         let ok = crate::plat_mac::trusted(false);
@@ -858,7 +856,22 @@ fn about(ui: &mut Ui, s: &mut Paint, tok: &Tok, click: &mut Option<Click>) {
             }
         });
     }
-    row(ui, tok, "Running in the background", Some("Closing the window keeps Rustglide connected. Quit stops sharing on this computer."), 50.0, |ui| {
+    #[cfg(target_os = "linux")]
+    {
+        let st = crate::plat_linux::status();
+        let title = if crate::plat_linux::wayland() { "Input sharing (Wayland)" } else { "Input sharing (X11)" };
+        row(ui, tok, title, Some(&st.text), if st.ok { ROW_H } else { 62.0 }, |ui| {
+            if st.ask && ui.cbutton("allow", "Allow", None, true, tok) {
+                *click = Some(Click::Accessibility);
+            }
+        });
+    }
+    #[cfg(not(target_os = "linux"))]
+    let tray = true;
+    #[cfg(target_os = "linux")]
+    let tray = crate::tray_linux::shown();
+    let close_help = if tray { "Closing the window keeps Rustglide connected. Quit stops sharing on this computer." } else { "Closing the window keeps Rustglide connected. This desktop shows no tray icon: start Rustglide again to come back here." };
+    row(ui, tok, "Running in the background", Some(close_help), if tray { 50.0 } else { 62.0 }, |ui| {
         if ui.cbutton("quit", "Quit Rustglide", None, false, tok) {
             *click = Some(Click::Quit);
         }

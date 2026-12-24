@@ -263,76 +263,12 @@ pub struct SystemClipboard;
 
 impl Clipboard for SystemClipboard {
     fn get(&mut self) -> Option<String> {
-        #[cfg(not(target_os = "linux"))]
-        return crate::clip::clipboard_text();
-        #[cfg(target_os = "linux")]
-        return linux_clipboard_text();
+        crate::clip::clipboard_text()
     }
 
     fn set(&mut self, text: &str) {
         if let Err(e) = crate::clip::copy_text_to_clipboard(text) {
             eprintln!("rustshot: clipboard: {e:#}");
-        }
-    }
-}
-
-/// Reading CLIPBOARD needs a selection-conversion round trip; the desktop
-/// tools do it (wl-paste on Wayland, then xclip, then xsel). None when
-/// none is installed or the clipboard holds no text.
-#[cfg(target_os = "linux")]
-fn linux_clipboard_text() -> Option<String> {
-    let tools: [(&str, &[&str]); 3] = [
-        ("wl-paste", &["--no-newline", "--type", "text/plain"]),
-        ("xclip", &["-selection", "clipboard", "-o"]),
-        ("xsel", &["--clipboard", "--output"]),
-    ];
-    for (bin, args) in tools {
-        if bin == "wl-paste" && std::env::var_os("WAYLAND_DISPLAY").is_none() {
-            continue;
-        }
-        let mut cmd = std::process::Command::new(bin);
-        cmd.args(args);
-        // A hung selection owner must not freeze the UI thread for long.
-        if let Some(out) = output_within(cmd, std::time::Duration::from_secs(1)) {
-            return String::from_utf8(out).ok();
-        }
-    }
-    None
-}
-
-/// Run `cmd` (stdin closed, stderr dropped) and return its stdout when it
-/// exits successfully within `limit`; otherwise kill it and return None.
-#[cfg(any(target_os = "linux", test))]
-fn output_within(mut cmd: std::process::Command, limit: std::time::Duration) -> Option<Vec<u8>> {
-    use std::io::Read;
-    use std::process::Stdio;
-    use std::time::Instant;
-    let start = Instant::now();
-    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
-    let mut pipe = child.stdout.take()?;
-    // Read on a helper thread so a full pipe cannot stall the deadline.
-    let (tx, rx) = crate::chan::channel();
-    std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = pipe.read_to_end(&mut buf);
-        let _ = tx.send(buf);
-    });
-    let kill = |child: &mut std::process::Child| {
-        let _ = child.kill();
-        let _ = child.wait();
-    };
-    let Ok(buf) = rx.recv_timeout(limit) else {
-        kill(&mut child);
-        return None;
-    };
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => return status.success().then_some(buf),
-            Ok(None) if start.elapsed() < limit => std::thread::sleep(std::time::Duration::from_millis(5)),
-            _ => {
-                kill(&mut child);
-                return None;
-            }
         }
     }
 }

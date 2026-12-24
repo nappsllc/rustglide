@@ -1,6 +1,6 @@
 # Rustglide
 
-One keyboard and mouse for every Windows and Mac computer on your desk.
+One keyboard and mouse for every Windows, Mac and Linux computer on your desk.
 Move the pointer off the edge of one screen and it carries on onto the next
 computer's screen, over an Ethernet cable or Wi-Fi.
 
@@ -28,7 +28,8 @@ computer's screen, over an Ethernet cable or Wi-Fi.
   clipboards stream in the background at full link speed, backing off
   as soon as the link starts to queue, so the pointer stays smooth;
   received files are kept under `%LOCALAPPDATA%\Rustglide\Clipboard`
-  (`~/Library/Caches/Rustglide/Clipboard` on a Mac), the last few only.
+  (`~/Library/Caches/Rustglide/Clipboard` on a Mac,
+  `~/.cache/rustglide/Clipboard` on Linux), the last few only.
 - Ctrl ↔ Cmd mapping between Windows and Mac, per-computer pointer speed,
   keep-clear screen corners.
 
@@ -42,9 +43,13 @@ The window uses the same UI kit as [Rustshot](https://github.com/nappsllc/rustsh
   uninstalls from Settings → Apps. `rustglide.exe` alone also runs portably.
 - **macOS:** unzip `Rustglide-macos.zip` and move `Rustglide.app` to
   Applications.
+- **Linux** (x86_64): `Rustglide-<version>-linux-amd64.deb` for Debian, Ubuntu
+  and Mint (`sudo apt install ./Rustglide-*.deb`), or the `.AppImage` for any
+  distribution (make it executable and run it), or the `.tar.gz`. See
+  [Linux](#linux) for which desktops work.
 
 Rustglide keeps running in the tray (notification area on Windows, menu bar
-on macOS) when its window is closed: click the icon to open it, or use its
+on macOS, system tray on Linux) when its window is closed: click the icon to open it, or use its
 menu to bring the pointer home or quit. Starting it again opens the running
 one.
 
@@ -74,6 +79,27 @@ Rustglide needs **Accessibility** (System Settings → Privacy & Security →
 Accessibility) to read and send mouse and keyboard input. The CI build is
 ad-hoc signed: the first time, right-click the app and choose **Open**.
 
+### Linux
+
+Rustglide works in both kinds of session; *General → Input sharing* says which
+one you are in and whether it is ready.
+
+- **X11:** any desktop, nothing to allow.
+- **Wayland:** GNOME 45 or newer and KDE Plasma 6.1 or newer. Wayland lets no
+  program read or send input by itself, so your desktop asks for permission
+  when another computer first connects: switch on *Allow* and click *Share*.
+  - A computer that is *controlled* remembers the permission.
+  - On the *main* computer, today's desktops ask again each time Rustglide
+    starts, because their permission for capturing input can't be saved yet.
+  - The pointer leaves by the screen edge only: **Ctrl+Alt+End** can't start
+    from the main computer (it works once the pointer is on another one), and
+    **Ctrl+Alt+Home** always brings it back.
+- Sway, Hyprland and other wlroots desktops don't offer these permissions yet:
+  use an X11 session there.
+
+GNOME shows no tray icons without the AppIndicator extension (Ubuntu has it
+built in). Without a tray, start Rustglide again to open its window.
+
 ### Windows
 
 Windows does not let any app send input to a window running as
@@ -85,10 +111,13 @@ elevated on a computer where you need to control elevated windows.
 ```
 cargo build --release
 makensis /DPRODUCT_VERSION=0.1.0 packaging\windows\installer.nsi   # Windows installer → dist\
+packaging/linux/package.sh        # Linux .deb, AppImage and .tar.gz → dist/
 ```
 
-CI (`.github/workflows/build.yml`) builds the Windows installer and exe and a
-universal macOS app on every push.
+On Linux the build needs `libx11-dev` (Debian, Ubuntu) or `libX11-devel` (Fedora).
+
+CI (`.github/workflows/build.yml`) builds the Windows installer and exe, a
+universal macOS app and the Linux packages on every push.
 
 `cargo test` runs the protocol, crypto, layout, engine and network tests on
 any OS, and renders the window's sections to `target/preview/*.png`.
